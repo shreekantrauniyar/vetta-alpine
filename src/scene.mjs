@@ -41,7 +41,10 @@ export function makeScene(bin, tex, env) {
     })
   );
   scene.add(sky);
-  const spectators = stands(scene);
+  const spectators = stands(scene, tex.stand);
+  let lite = false,
+    rockBand = 0;
+  const swaps = [];
   let sun = new T.DirectionalLight(0xffd6af, 3.16);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -211,6 +214,60 @@ export function makeScene(bin, tex, env) {
         ? wheels[i]
         : [scene]) {
         let mesh = new T.Mesh(geo, m);
+        if (
+          !group &&
+          (tree ||
+            [
+              "grass",
+              "flat",
+              "rock",
+              "road",
+              "stone",
+              "metal",
+              "wire",
+            ].includes(name))
+        ) {
+          const fast = new T.MeshLambertMaterial({
+            side: T.DoubleSide,
+            map: m.map,
+            vertexColors: true,
+            alphaTest: m.alphaTest,
+            color: m.color,
+            emissive: m.emissive,
+            emissiveMap: m.emissiveMap,
+          });
+          if (name === "road") fast.color.setScalar(1.2);
+          // Reuse the same vertex buffers, sampling every second ridge and third height.
+          const original = geo.index;
+          let reduced = original;
+          if (name === "rock") {
+            const idx = [];
+            let base = 0;
+            const grids =
+              rockBand++ === 0
+                ? [
+                    [768, 25],
+                    [1024, 34],
+                  ]
+                : [[1024, 32]];
+            for (const [cols, rows] of grids) {
+              for (let x = 0; x < cols; x += 2)
+                for (let y = 0; y < rows; y += 3) {
+                  let a = base + x * (rows + 1) + y,
+                    b = a + Math.min(3, rows - y),
+                    stride = 2 * (rows + 1);
+                  idx.push(a, b, b + stride, a, b + stride, a + stride);
+                }
+              base += (cols + 1) * (rows + 1);
+            }
+            if (base === geo.attributes.position.count)
+              reduced = new T.Uint16BufferAttribute(idx, 1);
+          }
+          swaps.push((on) => {
+            mesh.material = on ? fast : m;
+            geo.setIndex(on ? reduced : original);
+          });
+        }
         mesh.castShadow =
           group > 0 ||
           tree ||
@@ -218,6 +275,26 @@ export function makeScene(bin, tex, env) {
         mesh.receiveShadow = !tree && !line;
         parent.add(mesh);
       }
+    }
+  }
+  const tire = new T.CylinderGeometry(0.34, 0.34, 0.31, 12).rotateZ(
+    Math.PI / 2
+  );
+  const rubber = new T.MeshLambertMaterial({ color: 0x18191a });
+  for (const set of wheels)
+    for (const wheel of set) {
+      const simple = new T.Mesh(tire, rubber);
+      simple.visible = false;
+      wheel.add(simple);
+      wheel.userData.simple = simple;
+    }
+  function setPerformance(enabled) {
+    lite = enabled;
+    for (const swap of swaps) swap(lite);
+    for (const light of lights) light.glow.visible = !lite;
+    for (const map of Object.values(tex)) {
+      map.anisotropy = lite ? 2 : 8;
+      map.needsUpdate = true;
     }
   }
   let mark = new T.InstancedMesh(
@@ -274,7 +351,16 @@ export function makeScene(bin, tex, env) {
       for (let lamp = 0; lamp < 2; lamp++)
         bodies[i].children[lamp].material.opacity =
           c.brake > 0.08 ? 0.69 : 0.22;
-      for (let j = 0; j < 4; j++) move(wheels[i][j], p.wheels[j]);
+      const distant =
+        Math.hypot(b[0] - focus.pos[0], b[2] - focus.pos[2]) > (lite ? 11 : 36);
+      for (let j = 0; j < 4; j++) {
+        const wheel = wheels[i][j];
+        move(wheel, p.wheels[j]);
+        const simple = wheel.userData.simple;
+        if (simple.visible !== distant)
+          for (const part of wheel.children)
+            part.visible = part === simple ? distant : !distant;
+      }
       move(shades[i], [
         b[0],
         at(c.s).y + 0.021,
@@ -334,7 +420,7 @@ export function makeScene(bin, tex, env) {
         )
         .multiplyScalar(3);
     let p = at(player.s + 22, player.d);
-    spectators.updateDistance(obj.position.fromArray(focus.pos));
+    spectators.updateDistance(obj.position.fromArray(focus.pos), lite);
     sun.target.position.set(p.x, p.y, p.z);
     sun.position.copy(sun.target.position).add(new T.Vector3(85, 64, 55));
     camera.position.fromArray(focus.pos);
@@ -345,5 +431,5 @@ export function makeScene(bin, tex, env) {
     camera.updateProjectionMatrix();
     sky.position.copy(camera.position);
   }
-  return { scene, camera, animate, clear };
+  return { scene, camera, animate, clear, setPerformance };
 }

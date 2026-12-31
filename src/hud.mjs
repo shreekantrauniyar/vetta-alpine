@@ -1,3 +1,4 @@
+import { lettering } from "./lettering.mjs";
 import { at, road, L } from "./track.mjs";
 import { names, colors } from "./pose.mjs";
 const ink = "#0b1016ed",
@@ -91,14 +92,17 @@ export function hud(
   }
   function brand(x, y) {
     for (let j = 0; j < 3; j++) stripe(x + 6 + j * 10, y, 7, 17, orange);
-    word("V E T T A", x + 41, y + 9, 17, white, "left", true, 900);
+    lettering(c, "VETTA", x + 40, y + 1, 15, white, 14);
   }
   function route(x, y, k, dots) {
     x += 13 * k;
     y += 450 * k;
     c.lineJoin = "round";
     c.beginPath();
-    for (let a of road) c.lineTo(x + a.x * k, y + a.z * k);
+    for (let j = 0; j < road.length; j += 5) {
+      const a = road[j];
+      c.lineTo(x + a.x * k, y + a.z * k);
+    }
     c.closePath();
     for (let [color, b] of [
       ["#0d1117ab", 7],
@@ -142,51 +146,96 @@ export function hud(
     l = 65;
     brand(l, 48);
     if (state == "menu") {
-      let y = h * 0.5 - 207;
-      word(
-        "GT SERIES     /     ROUND  01",
-        l,
-        y,
-        14,
-        orange,
-        "left",
-        false,
-        800
-      );
-      word("MONTE", l - 5, y + 65, 84, white, "left", true, 900);
-      word("RIVA", l - 5, y + 139, 84, white, "left", true, 900);
-      box(l, y + 203, 4, 45, orange);
-      word("Italian Alps", l + 17, y + 211, 19);
-      word(
-        "2.49 KM     /     3 LAPS     /     6 DRIVERS",
-        l + 17,
-        y + 238,
-        12,
-        silver
-      );
-      for (let i = 0; i < 3; i++) {
-        let x = l + i * 122,
-          top = y + 265;
+      const y = h * 0.5 - 218;
+      function caption(text, x, top, size, color, spacing = 1.4) {
+        c.save();
+        c.font = "bold " + size + "px Arial, sans-serif";
+        c.textAlign = "left";
+        c.textBaseline = "middle";
+        c.fillStyle = color;
+        for (const ch of text) {
+          c.fillText(ch, x, top);
+          x += c.measureText(ch).width + spacing;
+        }
+        c.restore();
+      }
+      function plate(id, x, top, width, height, color) {
         buttons.push({
-          id: "level" + i,
+          id,
           x: x * scale,
           y: top * scale,
-          w: 115 * scale,
-          h: 43 * scale,
+          w: width * scale,
+          h: height * scale,
         });
-        box(
+        c.fillStyle = color;
+        c.beginPath();
+        c.moveTo(x + 8, top);
+        c.lineTo(x + width, top);
+        c.lineTo(x + width - 8, top + height);
+        c.lineTo(x, top + height);
+        c.closePath();
+        c.fill();
+      }
+      caption("GT SERIES", l, y, 12, orange, 2.6);
+      stripe(l + 114, y - 6, 2, 12, "#ffffff70");
+      caption("ROUND 01", l + 129, y, 12, silver, 2.1);
+      const metallic = c.createLinearGradient(0, y + 25, 0, y + 96);
+      metallic.addColorStop(0, "#ffffff");
+      metallic.addColorStop(0.58, "#f9fafc");
+      metallic.addColorStop(1, "#b7c9d7");
+      lettering(c, "MONTE", l, y + 24, 70, metallic);
+      const ember = c.createLinearGradient(0, y + 102, 0, y + 184);
+      ember.addColorStop(0, "#ff8141");
+      ember.addColorStop(1, "#ff4318");
+      lettering(c, "RIVA", l, y + 102, 82, ember);
+      for (let j = 0; j < 3; j++)
+        stripe(
+          l + 324 + j * 16,
+          y + 102,
+          10,
+          82,
+          ["#ff602c", "#ff602c88", "#ff602c40"][j]
+        );
+      for (let j = 0; j < 3; j++)
+        box(l + j * 7, y + 205, 7, 13, ["#30ae76", white, "#ff423d"][j]);
+      caption("ITALIAN ALPS", l + 31, y + 212, 11, white);
+      caption(
+        "2.49 KM   /   3 LAPS   /   6 DRIVERS",
+        l + 155,
+        y + 212,
+        11,
+        silver,
+        0.85
+      );
+      caption("DIFFICULTY", l, y + 251, 11, silver, 2.1);
+      box(l + 108, y + 250, 260, 1, "#ffffff40");
+      for (let i = 0; i < 3; i++) {
+        const x = l + i * 125,
+          top = y + 267,
+          id = "level" + i,
+          chosen = i === level;
+        plate(
+          id,
           x,
           top,
-          115,
-          43,
-          i === level ? white : hover === "level" + i ? orange : ink
+          120,
+          42,
+          chosen ? white : hover === id ? "#435260" : "#16202bf2"
         );
+        for (let j = 0; j < 3; j++)
+          stripe(
+            x + 18 + j * 5,
+            top + 26 - 3 * j,
+            3,
+            7 + j * 3,
+            j <= i ? orange : "#73818c80"
+          );
         word(
           ["EASY", "MEDIUM", "HARD"][i],
-          x + 57,
+          x + 70,
           top + 22,
           14,
-          i === level ? "#11161b" : white,
+          chosen ? "#0a111a" : white,
           "center",
           true,
           900
@@ -194,24 +243,52 @@ export function hud(
       }
       word(
         [
-          "Steering + brake assist   /   Slower rivals",
-          "Light steering + brake assist",
-          "Manual steering and braking   /   Fast rivals",
+          "Steering and brake assist  •  Slower rivals",
+          "Light steering and brake assist",
+          "Manual steering and braking  •  Fast rivals",
         ][level],
         l,
-        y + 329,
+        y + 330,
         14,
         silver
       );
-      button("start", "SOLO RACE", l, y + 356, 163, true);
-      button("friends", "MULTIPLAYER", l + 171, y + 356, 188);
-      word(
-        "1  2  3    Difficulty      /      Enter    Solo      /      F    Friends",
-        l,
-        y + 430,
-        12,
-        silver
-      );
+      for (const [id, label, x, width] of [
+        ["start", "SOLO RACE", l, 170],
+        ["friends", "MULTIPLAYER", l + 176, 194],
+      ]) {
+        const hot = hover === id;
+        plate(
+          id,
+          x,
+          y + 353,
+          width,
+          55,
+          hot ? white : id === "start" ? orange : "#1c2936f7"
+        );
+        c.save();
+        c.translate(x + 19, y + 381);
+        c.transform(1, 0, -0.14, 1, 0, 0);
+        caption(label, 0, 0, 15, hot ? "#0c1823" : white, 0.65);
+        c.restore();
+        word(
+          "›",
+          x + width - 25,
+          y + 378,
+          28,
+          hot ? "#0c1823" : white,
+          "center"
+        );
+      }
+      if (!touch)
+        word(
+          pad
+            ? "A   Solo race"
+            : "1  2  3    Difficulty      /      Enter    Solo      /      F    Friends",
+          l,
+          y + 435,
+          12,
+          silver
+        );
       if (best > 0)
         word(
           "PERSONAL BEST    " + time(best),

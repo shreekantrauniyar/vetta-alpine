@@ -1106,3 +1106,5 @@ for (let [k, gs] of Object.entries(sets)) {
 }
 fs.writeFileSync(dir + "mountain.bin", Buffer.concat(out));
 console.log("triangles", count, "batches", out.length, bends);
+
+await import('./crowd.mjs');

@@ -53,11 +53,15 @@ async function boot() {
   }
   let [hdr, track] = await Promise.all([unzip("hdr"), unzip("track")]);
   let env = environment(hdr);
-  let { scene, camera, animate, clear } = makeScene(track, tex, env);
+  let { scene, camera, animate, clear, setPerformance } = makeScene(
+    track,
+    tex,
+    env
+  );
   window.assets = null;
   let renderer = new T.WebGLRenderer({
     canvas: document.getElementById("road"),
-    antialias: true,
+    antialias: !lite,
     powerPreference: "high-performance",
   });
   renderer.shadowMap.enabled = !lite;
@@ -69,14 +73,50 @@ async function boot() {
   let width,
     height,
     ratio = 1;
+  let quality = 1,
+    elapsed = 0,
+    samples = 0,
+    fastWindows = 0;
+  function resolution() {
+    const maxWidth = lite ? 1280 : 2240;
+    const pixelRatio =
+      Math.min(
+        ratio,
+        maxWidth / width,
+        Math.sqrt((lite ? 921600 : 2822400) / (width * height))
+      ) * quality;
+    renderer.setDrawingBufferSize(width, height, pixelRatio);
+  }
+  function sample(dt) {
+    if (dt <= 0 || document.hidden || state !== "race") {
+      samples = elapsed = fastWindows = 0;
+      return;
+    }
+    samples++;
+    elapsed += dt;
+    if (elapsed < 1.25) return;
+    const fps = samples / elapsed;
+    fastWindows = fps > 56 ? fastWindows + 1 : 0;
+    const next = clamp(
+      quality + (fps < 42 ? -0.1 : fastWindows >= 4 ? 0.05 : 0),
+      lite ? 0.65 : 0.75,
+      1
+    );
+    if (next !== quality) {
+      quality = next;
+      resolution();
+      fastWindows = 0;
+    }
+    elapsed = samples = 0;
+  }
+  setPerformance(lite);
   function resize() {
     width = innerWidth;
     height = innerHeight;
-    ratio = Math.min(window.devicePixelRatio || 1, 2);
+    ratio = Math.min(window.devicePixelRatio || 1, lite ? 1.25 : 2);
     canvas.width = width * ratio;
     canvas.height = height * ratio;
-    renderer.setPixelRatio(Math.min(ratio, (lite ? 1280 : 2560) / width));
-    renderer.setSize(width, height, false);
+    resolution();
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
   }
@@ -166,6 +206,8 @@ async function boot() {
     }
     if (id == "quality") {
       lite = !lite;
+      quality = 1;
+      setPerformance(lite);
       renderer.shadowMap.enabled = !lite;
       resize();
       try {
@@ -282,10 +324,13 @@ async function boot() {
     act(hit(e));
   };
   document.getElementById("boot").hidden = true;
+  let lastDraw = -1000,
+    previousState = "";
   function frame(ms) {
     let t = ms / 1000,
       dt = last ? Math.min(0.1, t - last) : 0;
     last = t;
+    sample(dt);
     let gp;
     try {
       gp = Array.from(navigator.getGamepads?.() || []).find(Boolean);
@@ -382,16 +427,25 @@ async function boot() {
         )
       );
     sound(cars, shown, muted, dist, net.local);
-    animate(
-      cars,
-      state == "menu" || state == "results" ? "menu" : view,
-      state,
-      count,
-      t,
-      state == "pause" ? 0 : dt,
-      net.local
-    );
-    renderer.render(scene, camera);
+    // Keep control polling and network updates live even on a static pause screen.
+    if (
+      state !== previousState ||
+      !["menu", "pause"].includes(state) ||
+      ms - lastDraw >= (state === "pause" ? 250 : 33)
+    ) {
+      lastDraw = ms;
+      previousState = state;
+      animate(
+        cars,
+        state == "menu" || state == "results" ? "menu" : view,
+        state,
+        count,
+        t,
+        state == "pause" ? 0 : dt,
+        net.local
+      );
+      renderer.render(scene, camera);
+    }
     let warn = "";
     if (Math.abs(p.h) > 1.54 || p.u < -1) warn = "WRONG WAY";
     else if (Math.abs(p.d) > 7.65) warn = "LOW GRIP";

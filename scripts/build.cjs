@@ -33,7 +33,10 @@ fs.writeFileSync(
   "docs/game.js",
   "window.files=" + JSON.stringify(Object.keys(raw)) + ";" + js
 );
-fs.writeFileSync("docs/index.html", page('<script src="./game.js"></script>'));
+fs.writeFileSync(
+  "docs/index.html",
+  page('<script src="./game.js?v=2.1"></script>')
+);
 fs.writeFileSync("docs/.nojekyll", "");
 fs.writeFileSync(
   "release/Vetta-GT.html",

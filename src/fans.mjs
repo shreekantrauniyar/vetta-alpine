@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { at } from "./track.mjs";
 const V = (...a) => new T.Vector3(...a);
 const up = V(0, 1, 0);
-function fan(i, far = false) {
+export function fan(i, far = false) {
   const skin = [0xe9ad83, 0xa76544, 0xf7c6a0, 0x71432e, 0xcb875a][i % 5];
   const hair = [0x221911, 0x693618, 0x191919, 0xbd894a, 0x453023][(i * 3) % 5];
   const shirt = [
@@ -104,7 +104,7 @@ function fan(i, far = false) {
   if (phone) box([0, h(1.58), 0.343], [0.167, 0.081, 0.024], 0x15181c);
   return mergeGeometries(parts);
 }
-export function stands(scene) {
+export function stands(scene, atlas) {
   let seed = 9291;
   const rnd = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -134,24 +134,57 @@ export function stands(scene) {
   const people = new T.Group();
   scene.add(people);
   people.name = "Grandstand";
+  const cards = [[], [], []];
+  const cardMaterial = new T.MeshBasicMaterial({
+    map: atlas,
+    alphaTest: 0.38,
+    side: T.DoubleSide,
+  });
   batches.forEach((blocks, i) => {
     const near = fan(i),
       far = fan(i, true);
-    blocks.forEach((arr) => {
+    blocks.forEach((arr, bank) => {
+      for (const matrix of arr) {
+        const plane = new T.PlaneGeometry(0.96, 2.24).translate(0, 1.05, 0);
+        const uv = plane.attributes.uv;
+        for (let j = 0; j < 4; j++)
+          uv.setXY(
+            j,
+            (uv.getX(j) + (i % 7)) / 7,
+            (uv.getY(j) + 3 - Math.floor(i / 7)) / 4
+          );
+        const center = new T.Vector3().setFromMatrixPosition(matrix);
+        const scale = new T.Vector3().setFromMatrixScale(matrix);
+        plane
+          .scale(scale.x, scale.y, 1)
+          .rotateY(Math.PI * 0.39)
+          .translate(center.x, center.y, center.z);
+        cards[bank].push(plane);
+      }
       if (!arr.length) return;
       let model = new T.InstancedMesh(near, mat, arr.length);
       arr.forEach((m, j) => model.setMatrixAt(j, m));
       model.receiveShadow = true;
       model.computeBoundingSphere();
       people.add(model);
-      model.userData = { near, far };
+      model.userData = { near, far, bank };
     });
   });
-  people.updateDistance = (pos) => {
+  const fallback = cards.map((parts) => {
+    const m = new T.Mesh(mergeGeometries(parts), cardMaterial);
+    m.geometry.computeBoundingSphere();
+    scene.add(m);
+    return m;
+  });
+  people.updateDistance = (pos, lite) => {
+    for (const m of fallback) {
+      const dist = m.geometry.boundingSphere.center.distanceTo(pos);
+      m.visible = dist < 290 && (lite || dist > 75);
+    }
     for (let m of people.children) {
       let d = m.boundingSphere.center.distanceTo(pos);
-      m.visible = d < 290;
-      m.geometry = d < 53 ? m.userData.near : m.userData.far;
+      m.visible = !lite && !fallback[m.userData.bank].visible && d < 290;
+      m.geometry = d < 34 ? m.userData.near : m.userData.far;
     }
   };
   return people;
