@@ -167,8 +167,8 @@ function drive(c, turn, gas, brake, hand, dt) {
     else c.lap++;
   }
 }
-function pilot(c, dt) {
-  let pace = 0.84 + 0.016 * ((c.id * 5 + 5) % 6),
+function pilot(c, dt, level) {
+  let pace = (0.84 + 0.016 * ((c.id * 5 + 5) % 6)) * [0.76, 0.9, 1][level],
     speed = max(0, c.u),
     look = clamp(8 + 0.51 * speed, 9, 34);
   let goal = 76 * pace;
@@ -251,14 +251,80 @@ function pilot(c, dt) {
   c.w += (yaw - c.w) * dt * 12;
   c.v *= 1 - dt * 4;
 }
-export function step(turn, gas, brake, hand, rescue, auto, dt) {
+
+// Blend a look-ahead racing line with the driver's input. Always allow braking,
+// reversing and the handbrake without intervention.
+function assisted(c, turn, gas, brake, hand, dt, level) {
+  if (level === 2 || hand || c.u < 0 || Math.abs(c.h) > 1.4)
+    return drive(c, turn, gas, brake, hand, dt);
+  const easy = level === 0,
+    speed = c.u,
+    look = clamp(8 + speed * 0.52, 9, 35);
+  const p = at(c.s, c.d),
+    q = at(c.s + look, clamp(c.d * 0.88, -4, 4));
+  const angle = wrap(atan2(q.x - p.x, p.z - q.z) - p.a - c.h);
+  const curve = (2 * sin(angle)) / look;
+  const limit = min(0.56, 31 / (speed * speed + 36) + 0.028);
+  const assist = clamp(
+    (curve * 2.68 +
+      0.0016 * speed * speed * at(c.s + look * 0.45).k -
+      0.018 * c.w) /
+      limit,
+    -1,
+    1
+  );
+  let goal = easy ? 58 : 68;
+  for (let j = 0; j < 30; j++) {
+    const dist = j * 7;
+    goal = min(
+      goal,
+      sqrt(
+        (easy ? 7.5 : 9.8) / max(0.001, abs(at(c.s + dist).k)) +
+          14 * max(0, dist - speed * 0.5)
+      )
+    );
+  }
+  const slow = sat((speed - goal) * 0.38);
+  const strength = easy ? 0.96 : 0.54;
+  const input = clamp(assist * strength + turn * (easy ? 0.67 : 0.9), -1, 1);
+  drive(
+    c,
+    input,
+    gas * (1 - slow),
+    max(brake, slow * (easy ? 0.95 : 0.72)),
+    hand,
+    dt
+  );
+  const yaw = clamp(
+    curve * speed + turn * min(speed * 0.15, 10 / max(5, speed)),
+    -12 / max(5, speed),
+    12 / max(5, speed)
+  );
+  c.w += (yaw - c.w) * dt * (easy ? 13 : 6);
+  c.v *= 1 - dt * (easy ? 5 : 2);
+}
+export function step(
+  turn,
+  gas,
+  brake,
+  hand,
+  rescue,
+  auto,
+  dt,
+  level = 2,
+  guests = new Map()
+) {
   clock += dt;
-  for (let i = 0; i < 6; i++) {
-    let c = cars[i];
-    if (i == 0 && !auto && c.finish == 0) {
-      if (rescue) recover(c);
-      drive(c, turn, gas, brake, hand, dt);
-    } else pilot(c, dt);
+  for (const c of cars) {
+    const remote = guests.get(c.id);
+    if (!c.finish && ((c.id === 0 && !auto) || remote)) {
+      const input = remote || { turn, gas, brake, hand, rescue };
+      if (input.rescue) {
+        recover(c);
+        input.rescue = false;
+      }
+      assisted(c, input.turn, input.gas, input.brake, input.hand, dt, level);
+    } else pilot(c, dt, level);
   }
   for (let i = 0; i < 6; i++)
     for (let j = i + 1; j < 6; j++) {

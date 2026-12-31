@@ -29,7 +29,10 @@ export function makeScene(bin, tex, env) {
         "varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
       fragmentShader: `varying vec3 v;
  void main(){vec3 d=normalize(v);float y=max(0.,d.y);float sun=max(0.,dot(d,normalize(vec3(.85,.64,.55))));
- vec3 color=mix(vec3(1.13,1.21,1.29),vec3(.10,.29,.59),smoothstep(.0,.62,y));
+ vec3 color=mix(vec3(1.38,1.14,.95),vec3(.064,.235,.53),smoothstep(.0,.56,y));
+ vec2 uv=d.xz/(.10+y)*2.5;
+ float haze=sin(uv.x+sin(uv.y))+.55*sin(uv.x*2.4-uv.y*3.1)+.23*sin(uv.x*6.1+uv.y*4.2);
+ color=mix(color,vec3(1.,.91,.83),.32*smoothstep(.42,1.6,haze)*smoothstep(.04,.23,y));
  color+=vec3(1.,.73,.46)*(.58*pow(sun,8.)+3.5*pow(sun,104.)+10.*pow(sun,3000.));
  gl_FragColor=vec4(color,1.);
  #include <tonemapping_fragment>
@@ -39,7 +42,7 @@ export function makeScene(bin, tex, env) {
   );
   scene.add(sky);
   const spectators = stands(scene);
-  let sun = new T.DirectionalLight(0xffdfb9, 3.01);
+  let sun = new T.DirectionalLight(0xffd6af, 3.16);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.00029;
@@ -55,6 +58,14 @@ export function makeScene(bin, tex, env) {
   });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target, new T.HemisphereLight(0xe0eeff, 0x927961, 0.74));
+  const haloMaterial = new T.SpriteMaterial({
+    map: tex.smoke,
+    color: 0xff2410,
+    transparent: true,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    opacity: 0.27,
+  });
   let lights = [],
     signals = [],
     bodies = [],
@@ -64,6 +75,12 @@ export function makeScene(bin, tex, env) {
     let g = new T.Group();
     scene.add(g);
     bodies.push(g);
+    for (let side of [-1, 1]) {
+      let halo = new T.Sprite(haloMaterial.clone());
+      halo.position.set(side * 0.644, 0.71, 2.31);
+      halo.scale.set(0.98, 0.37, 1);
+      g.add(halo);
+    }
     wheels.push(
       Array.from({ length: 4 }, () => {
         let a = new T.Group();
@@ -126,7 +143,7 @@ export function makeScene(bin, tex, env) {
       vertexColors: true,
       side: T.DoubleSide,
       roughness:
-        { glass: 0.107, paint: 0.212, metal: 0.39, carbon: 0.39, road: 0.72 }[
+        { glass: 0.107, paint: 0.212, metal: 0.39, carbon: 0.39, road: 0.46 }[
           name
         ] ?? 0.87,
       metalness:
@@ -138,7 +155,9 @@ export function makeScene(bin, tex, env) {
     });
     if (name == "road") {
       mat.bumpMap = tex.road;
-      mat.bumpScale = 0.012;
+      mat.bumpScale = 0.009;
+      mat.roughnessMap = tex.road;
+      mat.roughness = 0.93;
       mat.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace(
           "#include <map_fragment>",
@@ -162,7 +181,7 @@ export function makeScene(bin, tex, env) {
         metalness: 0.47,
         roughness: 0.25,
         clearcoat: 1,
-        clearcoatRoughness: 0.105,
+        clearcoatRoughness: 0.075,
       });
     if (name == "lamp") mat.emissive.set(0xffe7c2).multiplyScalar(1.65);
     if (name == "signal") signals.push(mat);
@@ -244,14 +263,17 @@ export function makeScene(bin, tex, env) {
     o.position.set(t[0], t[1], t[2]);
     o.rotation.set(t[4], t[3], t[5], "YXZ");
   }
-  function animate(cars, mode, state, count, t, dt) {
-    let player = cars[0],
+  function animate(cars, mode, state, count, t, dt, local = 0) {
+    let player = cars[local],
       focus = pose(player, mode, Math.sin(t * 0.23) * 0.43);
     for (let i = 0; i < 6; i++) {
       let c = cars[i],
-        p = i == 0 ? focus : pose(c),
+        p = i == local ? focus : pose(c),
         b = p.body;
       move(bodies[i], b);
+      for (let lamp = 0; lamp < 2; lamp++)
+        bodies[i].children[lamp].material.opacity =
+          c.brake > 0.08 ? 0.69 : 0.22;
       for (let j = 0; j < 4; j++) move(wheels[i][j], p.wheels[j]);
       move(shades[i], [
         b[0],

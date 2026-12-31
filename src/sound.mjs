@@ -68,24 +68,25 @@ export function unlock() {
     ctx = null;
   }
 }
-export function sound(list, state, mute, dist) {
+export function sound(list, state, mute, dist, local = 0) {
   if (!ctx) return;
   let t = ctx.currentTime,
-    p = list[0],
+    p = list[local],
     k = Math.min(1, Math.abs(p.u) / 64);
   function set(param, v, s = 0.045) {
     param.setTargetAtTime(v, t, s);
   }
   set(main.gain, mute || !["race", "count"].includes(state) ? 0 : 0.59);
   channels.forEach(({ osc, low, level }, j) => {
-    let c = list[j],
+    let idx = j === 0 ? local : j === local ? 0 : j;
+    let c = list[idx],
       rpm = c.rpm * (1 + 0.003 * Math.sin(t * 37 + j));
     for (let [o, h] of osc) set(o.frequency, (rpm / 60) * h, 0.023);
     set(low.frequency, 250 + rpm * 0.15 + c.gas * 870);
     set(
       level.gain,
       j
-        ? 0.147 / (1 + 0.012 * (dist[j] ?? 500) ** 2)
+        ? 0.147 / (1 + 0.012 * (dist[idx] ?? 500) ** 2)
         : 0.265 + 0.23 * c.gas - 0.094 * (c.shift > 0)
     );
   });

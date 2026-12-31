@@ -58,3 +58,11 @@ GitHub Pages serves the main branch from /docs. After editing, run npm run check
 ## Credits
 
 Three.js is distributed under the [MIT license](THIRD_PARTY.txt). The environment lighting uses [Venice Sunset by Greg Zaal](https://polyhaven.com/a/venice_sunset) from Poly Haven (CC0). Engine and tire sounds are synthesized in the browser. The image above is a development render of the circuit.
+
+## Difficulty and friends races
+
+Choose **Easy** (1) for strong steering assistance, automatic corner braking and slower rivals. Hold the accelerator and steer to pass. **Medium** (2) reduces assistance. **Hard** (3) leaves steering and braking to you. Solo records are separate for each difficulty.
+
+Select **Multiplayer** (F) on the main menu. Copy the private invite and send it to up to five friends. They open the link and select **Join race**. Wait for everyone before starting. The host selects difficulty, runs physics and controls pause and rematches. AI replaces disconnected drivers. Keep the host window active. Closing the host ends the room.
+
+Online rooms use PeerJS 1.5.5 loaded from jsDelivr on demand, PeerJS Cloud signaling and WebRTC data channels. No voice or webcam is used. Treat the invite as private. Peer connections may expose network addresses to participants. Restricted networks can block connections. There is no dedicated game server. Solo racing has no external service dependency.

@@ -66,3 +66,30 @@ test("steering and throttle can be held together and released independently", ()
   assert.ok(!pad.has("KeyW"));
   delete global.document;
 });
+
+import { controls, pack, restore } from "../src/room.mjs";
+test("Easy can follow all three laps under throttle", () => {
+  reset();
+  let maxOffset = 0;
+  for (let i = 0; i < 36000 && !cars[0].finish; i++) {
+    step(0, 1, 0, 0, false, false, H, 0);
+    maxOffset = Math.max(maxOffset, Math.abs(cars[0].d));
+  }
+  assert.ok(cars[0].finish > 0 && maxOffset < 7);
+});
+test("room controls, recovery and client snapshots", () => {
+  reset();
+  const input = controls([0, 0, 0, 0, 0], {}, 0);
+  const peers = new Map([[1, input]]);
+  for (let i = 0; i < 100; i++) step(0, 1, 0, 0, false, false, H, 1, peers);
+  assert.ok(cars[0].u > 2 && cars[1].u < 0.1);
+  peers.set(1, controls([0, 1, 0, 0, 1], input, 100));
+  for (let i = 0; i < 100; i++) step(0, 0, 0, 0, false, false, H, 1, peers);
+  assert.ok(cars[1].u > 2 && cars[1].ghost > 0);
+  const guest = structuredClone(cars);
+  guest[1].s = 0;
+  assert.ok(restore(pack(cars), guest));
+  assert.ok(Math.abs(cars[1].s - guest[1].s) < 0.001);
+  assert.equal(controls([1, 0], input, 0), input);
+  assert.equal(restore([], guest), false);
+});

@@ -23,6 +23,10 @@ export function hud(
     pad = false,
     touch = false,
     lite = false,
+    level = 0,
+    local = 0,
+    roster = [],
+    guestMenu = false,
   }
 ) {
   let scale = Math.min(W / 1120, H / 660),
@@ -31,7 +35,7 @@ export function hud(
     l = 46,
     r = w - 46,
     m = w / 2,
-    p = list[0];
+    p = list[local];
   c.setTransform(scale, 0, 0, scale, 0, 0);
   c.clearRect(0, 0, w, h);
   let buttons = [];
@@ -116,7 +120,12 @@ export function hud(
     if (dots)
       for (let i = 5; i >= 0; i--) {
         let a = at(list[i].s);
-        dot(x + a.x * k, y + a.z * k, i ? 4.4 : 6, i ? white : orange);
+        dot(
+          x + a.x * k,
+          y + a.z * k,
+          i === local ? 6 : 4.4,
+          i === local ? orange : roster.includes(i) ? "#39efff" : white
+        );
       }
     else dot(x, y, 5.2, orange);
   }
@@ -133,7 +142,7 @@ export function hud(
     l = 65;
     brand(l, 48);
     if (state == "menu") {
-      let y = h * 0.5 - 172;
+      let y = h * 0.5 - 207;
       word(
         "GT SERIES     /     ROUND  01",
         l,
@@ -155,12 +164,52 @@ export function hud(
         12,
         silver
       );
-      button("start", "START RACE", l, y + 287, 258, true);
+      for (let i = 0; i < 3; i++) {
+        let x = l + i * 122,
+          top = y + 265;
+        buttons.push({
+          id: "level" + i,
+          x: x * scale,
+          y: top * scale,
+          w: 115 * scale,
+          h: 43 * scale,
+        });
+        box(
+          x,
+          top,
+          115,
+          43,
+          i === level ? white : hover === "level" + i ? orange : ink
+        );
+        word(
+          ["EASY", "MEDIUM", "HARD"][i],
+          x + 57,
+          top + 22,
+          14,
+          i === level ? "#11161b" : white,
+          "center",
+          true,
+          900
+        );
+      }
       word(
-        touch ? "Tap to start" : pad ? "A    Confirm" : "ENTER    Start",
+        [
+          "Steering + brake assist   /   Slower rivals",
+          "Light steering + brake assist",
+          "Manual steering and braking   /   Fast rivals",
+        ][level],
         l,
-        y + 361,
-        13,
+        y + 329,
+        14,
+        silver
+      );
+      button("start", "SOLO RACE", l, y + 356, 163, true);
+      button("friends", "MULTIPLAYER", l + 171, y + 356, 188);
+      word(
+        "1  2  3    Difficulty      /      Enter    Solo      /      F    Friends",
+        l,
+        y + 430,
+        12,
         silver
       );
       if (best > 0)
@@ -174,9 +223,20 @@ export function hud(
           true
         );
     } else if (state == "pause") {
-      word("PAUSED", l, h * 0.33, 63, white, "left", true, 900);
-      button("resume", "RESUME", l, h * 0.33 + 62, 266, true);
-      button("start", "RESTART RACE", l, h * 0.33 + 126, 266);
+      word(
+        guestMenu ? "RACE LIVE" : "PAUSED",
+        l,
+        h * 0.33,
+        63,
+        white,
+        "left",
+        true,
+        900
+      );
+      if (local && !guestMenu)
+        word("Waiting for host to resume", l, h * 0.33 + 92, 19);
+      else button("resume", "RESUME", l, h * 0.33 + 62, 266, true);
+      if (!local) button("start", "RESTART RACE", l, h * 0.33 + 126, 266);
       button("menu", "MAIN MENU", l, h * 0.33 + 190, 266);
     } else {
       box(0, 0, w, h, "#03081278");
@@ -196,9 +256,20 @@ export function hud(
       word("TOTAL", l + 483, 190, 12, silver, "right");
       for (let b of list) {
         let y = 214 + (b.rank - 1) * 43;
-        box(l, y, 505, 40, b.id == 0 ? orange : ink);
+        box(l, y, 505, 40, b.id == local ? orange : ink);
         word(b.rank, l + 17, y + 21, 19, white, "left", true);
-        word(names[b.id], l + 58, y + 21, 16);
+        word(
+          b.id === local
+            ? "YOU"
+            : roster.includes(b.id)
+            ? b.id
+              ? "DRIVER " + (b.id + 1)
+              : "HOST"
+            : names[b.id],
+          l + 58,
+          y + 21,
+          16
+        );
         word(b.best ? time(b.best) : "—", l + 347, y + 21, 16, white, "right");
         word(
           b.finish ? time(b.finish) : "Racing",
@@ -221,7 +292,8 @@ export function hud(
           true
         )
       );
-      button("start", "RACE AGAIN", l, 505, 246, true);
+      if (local) word("Host controls rematch", l, 530, 16);
+      else button("start", "RACE AGAIN", l, 505, 246, true);
       button("menu", "MAIN MENU", l + 259, 505, 246);
     }
     box(l, h - 70, w - l * 2, 1, "#ffffff42");
@@ -279,6 +351,14 @@ export function hud(
     word("BEST", r - 192, 110, 11, silver);
     word(time(p.best), r - 13, 110, 16, white, "right", true);
   }
+  word(
+    (roster.length ? "ONLINE  /  P" + (local + 1) + "  •  " : "") +
+      ["EASY", "MEDIUM", "HARD"][level],
+    l + 5,
+    112,
+    14,
+    white
+  );
   route(l + 8, h - (touch ? 328 : 190), 0.178, true);
   let y = h - (touch ? 257 : 119);
   box(r - 239, y, 239, 83, ink);

@@ -1,3 +1,4 @@
+import { room, restore } from "./room.mjs";
 import { touchPad } from "./input.mjs";
 import * as T from "three";
 import { cars, step, reset, H, clock, rank, clamp, sat } from "./sim.mjs";
@@ -100,10 +101,69 @@ async function boot() {
     muted = localStorage.getItem("vetta-muted") === "1";
   } catch {}
   let prior = "race";
+  let level = 0,
+    remoteClock = 0,
+    remoteRows = null,
+    guestMenu = false;
+  const lobby = document.getElementById("lobby");
+  function setLevel(i) {
+    level = [0, 1, 2].includes(i) ? i : 0;
+    best = 0;
+    try {
+      localStorage.setItem("vetta-level", level);
+      best = +localStorage.getItem("vetta-best-" + level) || 0;
+    } catch {}
+  }
   try {
-    best = +localStorage.getItem("vetta-best") || 0;
+    setLevel(Number(localStorage.getItem("vetta-level")));
   } catch {}
+  const net = room({
+    level: () => level,
+    start: () => {
+      unlock();
+      act("start");
+    },
+    quit: () => act("menu"),
+    onFrame: (packet, first) => {
+      const restart =
+        packet.state === "count" && state !== "count" && state !== "pause";
+      if (!restore(packet.cars, cars, first || restart ? 1 : 0)) return false;
+      if (first || restart) {
+        clear();
+        guestMenu = false;
+      }
+      remoteClock = packet.clock;
+      count = packet.count;
+      remoteRows = packet.cars;
+      state =
+        packet.state === "results" && !cars[net.local].finish
+          ? "race"
+          : packet.state;
+      if (cars[net.local].finish) state = "results";
+      return true;
+    },
+  });
   function act(id) {
+    if (lobby.open) return;
+    if (id === "menu") {
+      net.close();
+      guestMenu = false;
+      remoteRows = null;
+      setLevel(level);
+    }
+    if (net.local && ["start", "resume", "accept", "pause"].includes(id)) {
+      if (id === "pause") guestMenu = !guestMenu;
+      if (id === "resume" || id === "accept") guestMenu = false;
+      return;
+    }
+    if (state === "menu" && id?.startsWith("level")) {
+      setLevel(+id.slice(-1));
+      return;
+    }
+    if (state === "menu" && id === "friends") {
+      net.open();
+      return;
+    }
     if (id == "quality") {
       lite = !lite;
       renderer.shadowMap.enabled = !lite;
@@ -156,6 +216,7 @@ async function boot() {
       act(state == "pause" ? "resume" : "start");
   }
   addEventListener("keydown", (e) => {
+    if (lobby.open) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (
       ["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
@@ -169,6 +230,10 @@ async function boot() {
     act(
       {
         Enter: "accept",
+        Digit1: "level0",
+        Digit2: "level1",
+        Digit3: "level2",
+        KeyF: "friends",
         KeyC: "camera",
         KeyR: "recover",
         KeyP: "pause",
@@ -184,7 +249,7 @@ async function boot() {
   function suspend() {
     keys.clear();
     pad.clear();
-    if (["race", "count"].includes(state)) act("pause");
+    if (!net.local && ["race", "count"].includes(state)) act("pause");
     sound(cars, "pause", true, []);
   }
   addEventListener("blur", suspend);
@@ -241,7 +306,7 @@ async function boot() {
       }
       old[j] = value(j) > 0.5;
     }
-    if (state == "count") {
+    if (!net.local && state == "count") {
       count -= dt;
       if (count <= 0) {
         state = "race";
@@ -249,7 +314,33 @@ async function boot() {
         dt = 0;
       }
     }
-    if (state == "race" || state == "results") {
+    if (net.local) {
+      const ready = state === "race" && !guestMenu && !document.hidden;
+      const axis = gp?.axes[0] || 0;
+      const turn =
+        Math.abs(axis) > 0.105
+          ? axis
+          : Number(key("KeyD", "ArrowRight")) -
+            Number(key("KeyA", "ArrowLeft"));
+      net.tick(
+        ms,
+        state,
+        clock,
+        count,
+        cars,
+        ready
+          ? [
+              turn,
+              Math.max(+key("KeyW", "ArrowUp"), value(7)),
+              Math.max(+key("KeyS", "ArrowDown"), value(6)),
+              +key("Space") || value(2),
+              +rescue,
+            ]
+          : [0, 0, 0, 0, 0]
+      );
+      rescue = 0;
+      if (remoteRows) restore(remoteRows, cars, 1 - Math.exp(-dt * 47));
+    } else if (state == "race" || state == "results") {
       count -= dt;
       carry += dt;
       let axis = gp?.axes[0] || 0,
@@ -264,38 +355,41 @@ async function boot() {
       while (carry >= H) {
         steer += clamp(
           dir - steer,
-          -H * (dir * steer > 0 ? 3.8 : 7.1),
-          H * (dir * steer > 0 ? 3.8 : 7.1)
+          -H * (dir * steer > 0 ? [5.8, 4.8, 3.8][level] : 8.5),
+          H * (dir * steer > 0 ? [5.8, 4.8, 3.8][level] : 8.5)
         );
-        step(steer, gas, brake, hand, rescue, false, H);
+        step(steer, gas, brake, hand, rescue, false, H, level, net.players);
         rescue = 0;
         carry -= H;
         if (cars[0].finish && state == "race") {
           state = "results";
-          if (!best || cars[0].best < best) {
+          if (!net.active && (!best || cars[0].best < best)) {
             best = cars[0].best;
             try {
-              localStorage.setItem("vetta-best", String(best));
+              localStorage.setItem("vetta-best-" + level, String(best));
             } catch {}
           }
         }
       }
     }
-    let p = cars[0],
+    if (!net.local) net.tick(ms, state, clock, count, cars);
+    const shown = guestMenu ? "pause" : state;
+    let p = cars[net.local],
       dist = cars.map((c) =>
         Math.hypot(
           (wrap(((c.s - p.s) * Math.PI * 2) / L) * L) / (2 * Math.PI),
           p.d - c.d
         )
       );
-    sound(cars, state, muted, dist);
+    sound(cars, shown, muted, dist, net.local);
     animate(
       cars,
       state == "menu" || state == "results" ? "menu" : view,
       state,
       count,
       t,
-      state == "pause" ? 0 : dt
+      state == "pause" ? 0 : dt,
+      net.local
     );
     renderer.render(scene, camera);
     let warn = "";
@@ -310,11 +404,15 @@ async function boot() {
         }
       }
     for (let c of cars) c.rank = rank(c);
-    pad.show(touch && ["count", "race"].includes(state));
+    pad.show(touch && ["count", "race"].includes(shown));
     buttons = hud(ctx, canvas.width, canvas.height, {
-      state,
+      state: shown,
+      level: net.difficulty,
+      local: net.local,
+      roster: net.roster,
+      guestMenu,
       car: cars,
-      clock,
+      clock: net.local ? remoteClock : clock,
       count,
       muted,
       hover,

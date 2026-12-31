@@ -117,6 +117,58 @@
           display: grid !important;
         }
       }
+
+      #lobby {
+        margin: auto;
+        max-width: 94vw;
+        width: 490px;
+        max-height: 94vh;
+        padding: clamp(14px, 4vh, 32px);
+        color: white;
+        background: #0b121cee;
+        border: 1px solid #ffffff45;
+        border-top: 4px solid #ff592c;
+        font: 16px Arial;
+        touch-action: pan-y;
+      }
+      #lobby::backdrop {
+        background: #040913ac;
+        backdrop-filter: blur(5px);
+      }
+      #lobby h2 {
+        font: italic 900 27px Arial;
+      }
+      #message {
+        margin: 16px 0;
+        color: #f4f4f5;
+      }
+      #invite {
+        width: 100%;
+        padding: 11px;
+        color: #fff;
+        background: #172331;
+        border: 1px solid #ffffff36;
+        user-select: text;
+        font-size: 16px;
+      }
+      #lobby small {
+        display: block;
+        margin: 12px 0;
+        color: #b8c5cf;
+        line-height: 1.4;
+      }
+      #lobby button {
+        font-size: 14px;
+        padding: 12px 15px;
+        border-radius: 3px;
+        cursor: pointer;
+      }
+      #lobby button:hover {
+        border-color: #fff;
+      }
+      #go {
+        background: #ed4818;
+      }
     </style>
   </head>
   <body>
@@ -149,6 +201,19 @@
     <div id="rotate">
       <b><i>///</i> VETTA</b><span>Turn your device sideways to race.</span>
     </div>
+    <dialog id="lobby" aria-labelledby="roomHeading">
+      <h2 id="roomHeading"><i>///</i> FRIENDS RACE</h2>
+      <p id="message" aria-live="polite"></p>
+      <input id="invite" aria-label="Invite link" readonly hidden />
+      <small
+        >Share only with friends. Direct connections can reveal network
+        addresses to other players. Keep the host tab open. AI fills empty
+        seats.</small
+      >
+      <button id="copy" hidden>Copy invite</button>
+      <button id="go" hidden>Start race</button>
+      <button id="leave">Leave</button>
+    </dialog>
     <!--The MIT License
 
 Copyright © 2010-2024 three.js authors
