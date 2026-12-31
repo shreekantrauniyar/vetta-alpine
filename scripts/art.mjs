@@ -242,3 +242,34 @@ tex("grille", 1024, 128, (c, w, h) => {
       c.stroke();
     }
 });
+// Keep new textures independent of the Alpine scenery seed.
+const alpineSeed = seed;
+label("nova", "NOVA   MARE", "#192644", "#5ffff0");
+tex("facade", 512, 512, (c) => {
+  for (let y = 0; y < 512; y += 32) {
+    c.fillStyle = "#1c354d";
+    c.fillRect(0, y, 512, 32);
+    for (let x = 0; x < 512; x += 32) {
+      const glass = c.createLinearGradient(0, y, 0, y + 29);
+      const lit = rnd() < 0.125;
+      glass.addColorStop(0, lit ? "#ffecd1" : "#a0c7d9");
+      glass.addColorStop(1, lit ? "#ff9660" : "#355076");
+      c.fillStyle = glass;
+      c.fillRect(x + 1, y + 2, 30, 26);
+      c.fillStyle = "rgba(17,31,61," + rnd() * 0.58 + ")";
+      c.fillRect(x + 1, y + 2, 30, 26);
+      c.fillStyle = "#bdced9";
+      c.fillRect(x, y + 29, 32, 2);
+      if (rnd() < 0.35) c.fillRect(x + 1, y + 2, 30, 4 + rnd() * 9);
+    }
+  }
+});
+tex("bay", 512, 512, (c) => {
+  c.fillStyle = "#167597";
+  c.fillRect(0, 0, 512, 512);
+  for (let j = 0; j < 5500; j++) {
+    c.fillStyle = rnd() < 0.5 ? "#043d733b" : "#9bfbed59";
+    c.fillRect(rnd() * 512, rnd() * 512, 3 + rnd() * 28, 1 + rnd() * 2);
+  }
+});
+seed = alpineSeed;

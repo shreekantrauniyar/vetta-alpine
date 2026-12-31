@@ -1,6 +1,6 @@
-# VETTA | Monte Riva GT
+# VETTA | Monte Riva & Nova Mare
 
-Race five rivals around a 2.49 km alpine circuit. Three laps, two camera angles and one goal — cross the line first.
+Race five rivals through the Italian Alps or along the Nova Mare waterfront. Three laps, two camera angles and one goal — cross the line first.
 
 **[Play on GitHub Pages](https://shreekantrauniyar.github.io/vetta-alpine/)**
 
@@ -70,3 +70,9 @@ Online rooms use PeerJS 1.5.5 loaded from jsDelivr on demand, PeerJS Cloud signa
 ### Lighting and graphics
 
 Static scenery uses baked vertex shading in both modes. High Detail adds local planar asphalt reflections refreshed every third draw, quarter-resolution bloom, color grading and peripheral speed blur above 79 km/h. The HUD stays sharp. Performance mode releases these render targets. Devices without floating-point render targets use direct rendering.
+
+### Nova Mare
+
+[Race Nova Mare](https://shreekantrauniyar.github.io/vetta-alpine/?map=city) or use the upper-right switch on the home screen (T). Switching circuits reloads the game. Each circuit has separate solo records for all three difficulties. Choose a circuit before creating a room so the invite carries the correct map.
+
+The waterfront course uses batched geometry, repeated window textures and emissive trim. Only the selected course geometry downloads on the web. Rendering targets up to 60 fps with adaptive resolution. For lower GPU load use Performance (G). Actual speed and heat depend on hardware, browser and cooling.

@@ -6,7 +6,11 @@ import { readFileSync, readdirSync } from "node:fs";
 const tex = {};
 for (const f of readdirSync("docs/assets"))
   if (f.endsWith(".png")) tex[f.slice(0, -4)] = new T.Texture();
-const b = gunzipSync(readFileSync("docs/assets/track"));
+const b = gunzipSync(
+  readFileSync(
+    process.env.VETTA_MAP === "city" ? "docs/assets/city" : "docs/assets/track"
+  )
+);
 const { scene, camera, animate, setPerformance } = makeScene(
   b.buffer.slice(b.byteOffset, b.byteOffset + b.length),
   tex,
@@ -35,7 +39,8 @@ for (const lite of [true, false]) {
           3) *
         (m.isInstancedMesh ? m.count : 1);
     });
-    if (lite && (calls > 150 || tris > 420000)) throw Error("Performance budget exceeded");
+    if (lite && (calls > 150 || tris > 420000))
+      throw Error("Performance budget exceeded");
     console.log({ lite, mode, calls, tris });
   }
 }

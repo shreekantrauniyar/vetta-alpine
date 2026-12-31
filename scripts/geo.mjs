@@ -2,7 +2,7 @@ import { alpine } from "./alpine.mjs";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { rnd, dir } from "./art.mjs";
-import { at, N, ds, road, L, mod } from "../src/track.mjs";
+import { city, at, N, ds, road, L, mod } from "../src/track.mjs";
 import fs from "node:fs";
 const { abs, sin, cos, sqrt, PI, max, min, exp, pow } = Math;
 let group = 0,
@@ -671,9 +671,12 @@ function lane(a, b, h, c, m, tu, tv, h2 = h, from = 0, to = N) {
 }
 lane(-7.1, 7.1, 0, 0xffffff, "road", 1, 20);
 for (let i of [-1, 1]) {
-  lane(7 * i, 12.6 * i, -0.034, 0xffffff, "grass", 1, 6);
-  lane(12.6 * i, 25 * i, -0.034, 0xb8b792, "grass", 1.5, 10, -1.2);
-  lane(25 * i, 43 * i, -1.2, 0x999690, "grass", 2, 10, -5);
+  if (city) lane(7 * i, 13 * i, -0.034, 0x8c8893, "flat", 1, 6);
+  else {
+    lane(7 * i, 12.6 * i, -0.034, 0xffffff, "grass", 1, 6);
+    lane(12.6 * i, 25 * i, -0.034, 0xb8b792, "grass", 1.5, 10, -1.2);
+    lane(25 * i, 43 * i, -1.2, 0x999690, "grass", 2, 10, -5);
+  }
   lane(6.76 * i, 6.941 * i, 0.015, white, "flat", 1, 1);
   lane(6.63 * i, 6.695 * i, 0.013, 0xb4aea6, "flat", 1, 1);
   lane(12.06 * i, 12.09 * i, 0, 0xb9b2a4, "stone", 0.2, 6, 0.3);
@@ -906,109 +909,114 @@ for (let s of [
       );
   }
 }
-// Mountain terrain and forest
-function terrain(x, z) {
-  let base =
-    2 +
-    18 * exp(-((x - 482) ** 2 + (z + 300) ** 2) / 74000) +
-    6 * exp(-((x - 224) ** 2 + (z + 398) ** 2) / 41000);
-  let near = 1e9,
-    y = 0;
-  for (let i = 0; i < N; i += 5) {
-    let p = road[i],
-      d = (p.x - x) ** 2 + (p.z - z) ** 2;
-    if (d < near) {
-      near = d;
-      y = p.y;
+if (city) {
+  const { buildCity } = await import("./city.mjs");
+  buildCity({ box, mesh, block, cyl, sign });
+} else {
+  // Mountain terrain and forest
+  function terrain(x, z) {
+    let base =
+      2 +
+      18 * exp(-((x - 482) ** 2 + (z + 300) ** 2) / 74000) +
+      6 * exp(-((x - 224) ** 2 + (z + 398) ** 2) / 41000);
+    let near = 1e9,
+      y = 0;
+    for (let i = 0; i < N; i += 5) {
+      let p = road[i],
+        d = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (d < near) {
+        near = d;
+        y = p.y;
+      }
     }
+    near = sqrt(near);
+    let h =
+      base -
+      4 +
+      sin(x * 0.041 + z * 0.014) * 3.7 +
+      sin(z * 0.052) * 3 +
+      sin(x * 0.014 - z * 0.021) * 4 +
+      max(0, near - 46) * (0.19 + 0.14 * sin(z * 0.02 + x * 0.025));
+    let t = min(1, max(0, (near - 26) / 45));
+    return [near, (1 - t) * (y - 1.4) + t * h];
   }
-  near = sqrt(near);
-  let h =
-    base -
-    4 +
-    sin(x * 0.041 + z * 0.014) * 3.7 +
-    sin(z * 0.052) * 3 +
-    sin(x * 0.014 - z * 0.021) * 4 +
-    max(0, near - 46) * (0.19 + 0.14 * sin(z * 0.02 + x * 0.025));
-  let t = min(1, max(0, (near - 26) / 45));
-  return [near, (1 - t) * (y - 1.4) + t * h];
-}
-let land = [];
-for (let z = -900; z <= 800; z += 10) {
-  let row = [];
-  for (let x = -510; x <= 1070; x += 10)
-    row.push([x, terrain(x, z)[1], z, x / 16, z / 16]);
-  land.push(row);
-}
-strip(land, 0xada787, "grass", true);
-sets["0:rock"] = [0, 1, 2].map(alpine);
-function tree(x, y, z, h, quality) {
-  let tint0 = tint(0xcfd6c4, 0.64 + rnd() * 0.92),
-    a = rnd() * PI,
-    w = h * (0.35 + rnd() * 0.23),
-    m = "fir" + ((rnd() * 3) | 0);
-  for (let j = 0; j < (quality ? 3 : 2); j++)
-    panel(
-      x,
-      y + h * 0.5,
-      z,
-      w,
-      h,
-      m,
-      a + (j * PI) / (quality ? 3 : 2),
-      0,
-      tint0
-    );
-}
-for (let j = 0; j < 3320; j++) {
-  let s = rnd() * L,
-    i = rnd() < 0.5 ? 1 : -1,
-    d = 15 + rnd() ** 1.4 * 111;
-  if (s < 84 || s > L - 145) continue;
-  let p = at(s, i * d),
-    [n, y] = terrain(p.x, p.z);
-  if (n < 15 || (p.x > -32 && p.x < 40 && abs(p.z) < 153)) continue;
-  tree(p.x, y - 0.76, p.z, 5 + rnd() ** 1.6 * 18, n < 42);
-}
-for (let j = 0; j < 100; j++) {
-  let x = rnd() * 820 - 110,
-    z = rnd() * 980 - 543,
-    [n, y] = terrain(x, z);
-  if (n < 55) continue;
-  let w = 8 + rnd() * 6,
-    h = 6 + rnd() * 9;
-  box(x, y + h / 2 - 2, z, w, h + 4, 9, 0xc4b699, "stone");
-  for (let i of [-1, 1])
-    box(
-      x + w * 0.255 * i,
-      y + h + 1,
-      z,
-      w * 0.59,
-      0.54,
-      10,
-      0x7c4335,
-      "flat",
-      0,
-      0,
-      -i * 0.372
-    );
-  for (let i of [-1, 1])
-    for (let k = -1; k <= 1; k++)
-      box(
-        x + k * w * 0.27,
-        y + h * 0.68,
-        z + i * 4.52,
-        1.42,
-        1.742,
-        0.12,
-        0x2a3638
+  let land = [];
+  for (let z = -900; z <= 800; z += 10) {
+    let row = [];
+    for (let x = -510; x <= 1070; x += 10)
+      row.push([x, terrain(x, z)[1], z, x / 16, z / 16]);
+    land.push(row);
+  }
+  strip(land, 0xada787, "grass", true);
+  sets["0:rock"] = [0, 1, 2].map(alpine);
+  function tree(x, y, z, h, quality) {
+    let tint0 = tint(0xcfd6c4, 0.64 + rnd() * 0.92),
+      a = rnd() * PI,
+      w = h * (0.35 + rnd() * 0.23),
+      m = "fir" + ((rnd() * 3) | 0);
+    for (let j = 0; j < (quality ? 3 : 2); j++)
+      panel(
+        x,
+        y + h * 0.5,
+        z,
+        w,
+        h,
+        m,
+        a + (j * PI) / (quality ? 3 : 2),
+        0,
+        tint0
       );
-}
-for (let j = 0; j < 36; j++) {
-  let s = 135 + rnd() * (L - 286),
-    p = at(s, 14.9 * (rnd() < 0.5 ? 1 : -1));
-  cyl(p.x, p.y + 3.25, p.z, 0.052, 6.5, alloy, "y");
-  panel(p.x, p.y + 5.15, p.z, 3.54, 0.85, "monte", -p.a, 0, 0xffffff, PI / 2);
+  }
+  for (let j = 0; j < 3320; j++) {
+    let s = rnd() * L,
+      i = rnd() < 0.5 ? 1 : -1,
+      d = 15 + rnd() ** 1.4 * 111;
+    if (s < 84 || s > L - 145) continue;
+    let p = at(s, i * d),
+      [n, y] = terrain(p.x, p.z);
+    if (n < 15 || (p.x > -32 && p.x < 40 && abs(p.z) < 153)) continue;
+    tree(p.x, y - 0.76, p.z, 5 + rnd() ** 1.6 * 18, n < 42);
+  }
+  for (let j = 0; j < 100; j++) {
+    let x = rnd() * 820 - 110,
+      z = rnd() * 980 - 543,
+      [n, y] = terrain(x, z);
+    if (n < 55) continue;
+    let w = 8 + rnd() * 6,
+      h = 6 + rnd() * 9;
+    box(x, y + h / 2 - 2, z, w, h + 4, 9, 0xc4b699, "stone");
+    for (let i of [-1, 1])
+      box(
+        x + w * 0.255 * i,
+        y + h + 1,
+        z,
+        w * 0.59,
+        0.54,
+        10,
+        0x7c4335,
+        "flat",
+        0,
+        0,
+        -i * 0.372
+      );
+    for (let i of [-1, 1])
+      for (let k = -1; k <= 1; k++)
+        box(
+          x + k * w * 0.27,
+          y + h * 0.68,
+          z + i * 4.52,
+          1.42,
+          1.742,
+          0.12,
+          0x2a3638
+        );
+  }
+  for (let j = 0; j < 36; j++) {
+    let s = 135 + rnd() * (L - 286),
+      p = at(s, 14.9 * (rnd() < 0.5 ? 1 : -1));
+    cyl(p.x, p.y + 3.25, p.z, 0.052, 6.5, alloy, "y");
+    panel(p.x, p.y + 5.15, p.z, 3.54, 0.85, "monte", -p.a, 0, 0xffffff, PI / 2);
+  }
 }
 // Rubber along the braking line
 for (let d of [-0.83, 0.83]) {
@@ -1112,7 +1120,7 @@ function pack(k, arr) {
     indices = g.index.array;
   let bytes = Buffer.alloc(44 + n * 36 + indices.length * 4);
   bytes.writeInt32LE(+id);
-  bytes.write(m, 4, 32);
+  bytes.write(city && m === "monte" ? "nova" : m, 4, 32);
   bytes.writeInt32LE(n, 36);
   bytes.writeInt32LE(indices.length, 40);
   let data = new Float32Array(bytes.buffer, bytes.byteOffset + 44, n * 9),
@@ -1152,7 +1160,10 @@ for (let [k, gs] of Object.entries(sets)) {
   }
   if (batch.length) pack(k, batch);
 }
-fs.writeFileSync(dir + "mountain.bin", Buffer.concat(out));
+fs.writeFileSync(
+  dir + (city ? "city.bin" : "mountain.bin"),
+  Buffer.concat(out)
+);
 console.log("triangles", count, "batches", out.length, bends);
 
 await import("./crowd.mjs");

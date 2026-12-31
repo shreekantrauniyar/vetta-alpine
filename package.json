@@ -7,8 +7,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "node scripts/geo.mjs && node scripts/build.cjs",
-    "test": "node tests/verify.mjs && node --test tests/*.test.mjs && node tests/render-budget.mjs",
+    "build": "node scripts/geo.mjs && VETTA_MAP=city node scripts/geo.mjs && node scripts/build.cjs",
+    "test": "node tests/verify.mjs && VETTA_MAP=city node tests/verify.mjs && node --test tests/*.test.mjs && node tests/render-budget.mjs && VETTA_MAP=city node tests/render-budget.mjs && VETTA_MAP=city node --test tests/race.test.mjs",
     "start": "node scripts/serve.mjs",
     "check": "npm run build && npm test"
   },

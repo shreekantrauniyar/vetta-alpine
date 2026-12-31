@@ -241,6 +241,8 @@ export function room({ start, quit, level, onFrame }) {
               : location.href
           );
           url.hash = "race=" + peerID;
+          if (new URLSearchParams(location.search).get("map") === "city")
+            url.searchParams.set("map", "city");
           invite.value = url.href;
           invite.hidden = copy.hidden = false;
           copy.textContent = "Copy invite";
@@ -290,7 +292,7 @@ export function room({ start, quit, level, onFrame }) {
     el("leave").click();
   };
   if (target) {
-    show("A friend invited you to Monte Riva.");
+    show("A friend invited you to race.");
     go.hidden = false;
     go.textContent = "Join race";
     go.onclick = () => open(target);

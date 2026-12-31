@@ -6,6 +6,7 @@ const raw = {};
 for (const k of fs.readdirSync(dir).sort())
   if (k.endsWith(".png") && k !== "crowd.png")
     raw[k] = fs.readFileSync(dir + k);
+raw.city = z.gzipSync(fs.readFileSync(dir + "city.bin"), { level: 9 });
 raw.track = z.gzipSync(fs.readFileSync(dir + "mountain.bin"), { level: 9 });
 raw.hdr = z.gzipSync(fs.readFileSync("assets/sun.hdr"), { level: 9 });
 const js = es.buildSync({
@@ -35,7 +36,7 @@ fs.writeFileSync(
 );
 fs.writeFileSync(
   "docs/index.html",
-  page('<script src="./game.js?v=2.2"></script>')
+  page('<script src="./game.js?v=3.0"></script>')
 );
 fs.writeFileSync("docs/.nojekyll", "");
 fs.writeFileSync(

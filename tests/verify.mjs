@@ -16,7 +16,11 @@ let env = environment(binary("hdr")),
   tex = {};
 for (let a in assets)
   if (a.endsWith(".png")) tex[a.split(".")[0]] = new T.Texture();
-let { scene, camera, animate, clear } = makeScene(binary("track"), tex, env);
+let { scene, camera, animate, clear } = makeScene(
+  binary(process.env.VETTA_MAP === "city" ? "city" : "track"),
+  tex,
+  env
+);
 console.log("HDR", env.image.width, "meshes", scene.children.length);
 let count = 0;
 scene.traverse((o) => {

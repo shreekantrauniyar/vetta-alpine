@@ -1,5 +1,5 @@
 import { lettering } from "./lettering.mjs";
-import { at, road, L } from "./track.mjs";
+import { city, at, road, L } from "./track.mjs";
 import { names, colors } from "./pose.mjs";
 const ink = "#0b1016ed",
   white = "#f8f7f2",
@@ -178,16 +178,33 @@ export function hud(
       }
       caption("GT SERIES", l, y, 12, orange, 2.6);
       stripe(l + 114, y - 6, 2, 12, "#ffffff70");
-      caption("ROUND 01", l + 129, y, 12, silver, 2.1);
+      plate(
+        "map",
+        r - 281,
+        28,
+        281,
+        48,
+        hover === "map" ? "#cf4325" : "#101927f5"
+      );
+      caption(
+        city ? "01   /   MONTE RIVA" : "02   /   NOVA MARE",
+        r - 262,
+        52,
+        14,
+        white,
+        1.1
+      );
+      caption("SWITCH  ›", r - 94, 52, 11, "#ff9466", 0.8);
+      caption(city ? "ROUND 02" : "ROUND 01", l + 129, y, 12, silver, 2.1);
       const metallic = c.createLinearGradient(0, y + 25, 0, y + 96);
       metallic.addColorStop(0, "#ffffff");
       metallic.addColorStop(0.58, "#f9fafc");
       metallic.addColorStop(1, "#b7c9d7");
-      lettering(c, "MONTE", l, y + 24, 70, metallic);
+      lettering(c, city ? "NOVA" : "MONTE", l, y + 24, 70, metallic);
       const ember = c.createLinearGradient(0, y + 102, 0, y + 184);
       ember.addColorStop(0, "#ff8141");
       ember.addColorStop(1, "#ff4318");
-      lettering(c, "RIVA", l, y + 102, 82, ember);
+      lettering(c, city ? "MARE" : "RIVA", l, y + 102, city ? 71 : 82, ember);
       for (let j = 0; j < 3; j++)
         stripe(
           l + 324 + j * 16,
@@ -198,9 +215,9 @@ export function hud(
         );
       for (let j = 0; j < 3; j++)
         box(l + j * 7, y + 205, 7, 13, ["#30ae76", white, "#ff423d"][j]);
-      caption("ITALIAN ALPS", l + 31, y + 212, 11, white);
+      caption(city ? "SUNSET BAY" : "ITALIAN ALPS", l + 31, y + 212, 11, white);
       caption(
-        "2.49 KM   /   3 LAPS   /   6 DRIVERS",
+        (L / 1000).toFixed(2) + " KM   /   3 LAPS   /   6 DRIVERS",
         l + 155,
         y + 212,
         11,
@@ -283,7 +300,7 @@ export function hud(
         word(
           pad
             ? "A   Solo race"
-            : "1  2  3    Difficulty      /      Enter    Solo      /      F    Friends",
+            : "T   Track     /    1  2  3    Difficulty      /      Enter    Solo      /      F    Friends",
           l,
           y + 435,
           12,

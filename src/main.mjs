@@ -2,13 +2,25 @@ import { room, restore } from "./room.mjs";
 import { touchPad } from "./input.mjs";
 import * as T from "three";
 import { cars, step, reset, H, clock, rank, clamp, sat } from "./sim.mjs";
-import { at, L, wrap } from "./track.mjs";
+import { city, at, L, wrap } from "./track.mjs";
 import { hud } from "./hud.mjs";
 import { unlock, sound } from "./sound.mjs";
 import { makeScene, environment } from "./scene.mjs";
 async function boot() {
   const asset = window.assets,
-    files = asset ? Object.keys(asset) : window.files;
+    files = (asset ? Object.keys(asset) : window.files).filter((k) =>
+      city
+        ? ![
+            "track",
+            "monte.png",
+            "fir0.png",
+            "fir1.png",
+            "fir2.png",
+            "grass.png",
+          ].includes(k)
+        : !["city", "nova.png", "facade.png", "bay.png"].includes(k)
+    );
+  if (city) document.title = "VETTA • Nova Mare GT";
   const status = document.getElementById("status");
   const touch =
     matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
@@ -24,7 +36,7 @@ async function boot() {
       "Loading circuit  " + Math.round((100 * ++loaded) / files.length) + "%");
   const binary = async (key) => {
     if (asset) return Uint8Array.from(atob(asset[key]), (c) => c.charCodeAt(0));
-    const r = await fetch("./assets/" + key + "?v=2.2");
+    const r = await fetch("./assets/" + key + "?v=3.0");
     if (!r.ok) throw Error("Missing asset " + key);
     return r.arrayBuffer();
   };
@@ -51,7 +63,10 @@ async function boot() {
       new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))
     ).arrayBuffer();
   }
-  let [hdr, track] = await Promise.all([unzip("hdr"), unzip("track")]);
+  let [hdr, track] = await Promise.all([
+    unzip("hdr"),
+    unzip(city ? "city" : "track"),
+  ]);
   let env = environment(hdr);
   let { fx, scene, camera, animate, clear, setPerformance } = makeScene(
     track,
@@ -83,7 +98,7 @@ async function boot() {
       Math.min(
         ratio,
         maxWidth / width,
-        Math.sqrt((lite ? 921600 : 2822400) / (width * height))
+        Math.sqrt((lite ? 921600 : 2073600) / (width * height))
       ) * quality;
     renderer.setDrawingBufferSize(width, height, pixelRatio);
   }
@@ -98,7 +113,7 @@ async function boot() {
     const fps = samples / elapsed;
     fastWindows = fps > 56 ? fastWindows + 1 : 0;
     const next = clamp(
-      quality + (fps < 42 ? -0.1 : fastWindows >= 4 ? 0.05 : 0),
+      quality + (fps < 50 ? -0.1 : fastWindows >= 4 ? 0.05 : 0),
       lite ? 0.65 : 0.75,
       1
     );
@@ -151,7 +166,10 @@ async function boot() {
     best = 0;
     try {
       localStorage.setItem("vetta-level", level);
-      best = +localStorage.getItem("vetta-best-" + level) || 0;
+      best =
+        +localStorage.getItem(
+          (city ? "vetta-city-best-" : "vetta-best-") + level
+        ) || 0;
     } catch {}
   }
   try {
@@ -185,6 +203,14 @@ async function boot() {
   });
   function act(id) {
     if (lobby.open) return;
+    if (id === "map" && state === "menu") {
+      const url = new URL(location.href);
+      url.hash = "";
+      if (city) url.searchParams.delete("map");
+      else url.searchParams.set("map", "city");
+      location.assign(url.href);
+      return;
+    }
     if (id === "menu") {
       net.close();
       guestMenu = false;
@@ -281,6 +307,7 @@ async function boot() {
         KeyR: "recover",
         KeyP: "pause",
         Escape: "pause",
+        KeyT: "map",
         KeyG: "quality",
         KeyM: "mute",
         KeyN: "start",
@@ -327,7 +354,14 @@ async function boot() {
   document.getElementById("boot").hidden = true;
   let lastDraw = -1000,
     previousState = "";
+  let nextFrame = 0;
   function frame(ms) {
+    // Keep high-refresh screens from drawing redundant frames.
+    if (ms + 1 < nextFrame) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    nextFrame = (ms - nextFrame > 16 ? ms : nextFrame) + 1000 / 60;
     let t = ms / 1000,
       dt = last ? Math.min(0.1, t - last) : 0;
     last = t;
@@ -412,7 +446,10 @@ async function boot() {
           if (!net.active && (!best || cars[0].best < best)) {
             best = cars[0].best;
             try {
-              localStorage.setItem("vetta-best-" + level, String(best));
+              localStorage.setItem(
+                (city ? "vetta-city-best-" : "vetta-best-") + level,
+                String(best)
+              );
             } catch {}
           }
         }

@@ -3,7 +3,7 @@ import { stands } from "./fans.mjs";
 import * as T from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { colors, pose } from "./pose.mjs";
-import { at } from "./track.mjs";
+import { at, city } from "./track.mjs";
 export function environment(hdr) {
   let d = new RGBELoader().parse(hdr);
   let env = new T.DataTexture(d.data, d.width, d.height, T.RGBAFormat, d.type);
@@ -19,7 +19,10 @@ export function makeScene(bin, tex, env) {
   let scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 16 / 9, 0.068, 3200);
   scene.background = new T.Color(0xaabcca);
-  scene.fog = new T.FogExp2(0xc8ced0, 0.00061);
+  scene.fog = new T.FogExp2(
+    city ? 0xf1b7aa : 0xc8ced0,
+    city ? 0.00155 : 0.00061
+  );
   scene.environment = env;
   scene.environmentIntensity = 0.68;
   const sky = new T.Mesh(
@@ -31,7 +34,11 @@ export function makeScene(bin, tex, env) {
         "varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
       fragmentShader: `varying vec3 v;
  void main(){vec3 d=normalize(v);float y=max(0.,d.y);float sun=max(0.,dot(d,normalize(vec3(.85,.64,.55))));
- vec3 color=mix(vec3(1.38,1.14,.95),vec3(.064,.235,.53),smoothstep(.0,.56,y));
+ vec3 color=mix(${
+   city
+     ? "vec3(1.6,.74,.57),vec3(.102,.195,.51)"
+     : "vec3(1.38,1.14,.95),vec3(.064,.235,.53)"
+ },smoothstep(.0,.56,y));
  vec2 uv=d.xz/(.10+y)*2.5;
  float haze=sin(uv.x+sin(uv.y))+.55*sin(uv.x*2.4-uv.y*3.1)+.23*sin(uv.x*6.1+uv.y*4.2);
  color=mix(color,vec3(1.,.91,.83),.32*smoothstep(.42,1.6,haze)*smoothstep(.04,.23,y));
@@ -189,6 +196,19 @@ export function makeScene(bin, tex, env) {
         clearcoat: 1,
         clearcoatRoughness: 0.075,
       });
+    if (name === "neon") {
+      mat = new T.MeshBasicMaterial({
+        vertexColors: true,
+        color: new T.Color(2, 2, 2),
+      });
+    }
+    if (name === "facade" || name === "bay") {
+      mat.roughness = name === "bay" ? 0.22 : 0.37;
+      mat.metalness = 0.26;
+      mat.emissiveMap = mat.map;
+      mat.emissive.setScalar(0.26);
+      mat.side = T.FrontSide;
+    }
     if (name == "lamp") mat.emissive.set(0xffe7c2).multiplyScalar(1.65);
     if (name == "signal") signals.push(mat);
     if (tree) {
