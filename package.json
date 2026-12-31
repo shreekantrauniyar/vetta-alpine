@@ -1,0 +1,22 @@
+{
+  "name": "vetta-alpine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Monte Riva GT — a three-lap WebGL racing game",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/geo.mjs && node scripts/build.cjs",
+    "test": "node tests/verify.mjs && node --test tests/*.test.mjs",
+    "start": "node scripts/serve.mjs",
+    "check": "npm run build && npm test"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "@napi-rs/canvas": "0.1.100"
+  }
+}

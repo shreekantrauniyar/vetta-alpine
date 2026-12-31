@@ -1,0 +1,341 @@
+import { touchPad } from "./input.mjs";
+import * as T from "three";
+import { cars, step, reset, H, clock, rank, clamp, sat } from "./sim.mjs";
+import { at, L, wrap } from "./track.mjs";
+import { hud } from "./hud.mjs";
+import { unlock, sound } from "./sound.mjs";
+import { makeScene, environment } from "./scene.mjs";
+async function boot() {
+  const asset = window.assets,
+    files = asset ? Object.keys(asset) : window.files;
+  const status = document.getElementById("status");
+  const touch =
+    matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+  let lite = touch;
+  try {
+    lite =
+      (localStorage.getItem("vetta-mode") || (touch ? "lite" : "high")) ===
+      "lite";
+  } catch {}
+  let loaded = 0;
+  const progress = () =>
+    (status.textContent =
+      "Loading circuit  " + Math.round((100 * ++loaded) / files.length) + "%");
+  const binary = async (key) => {
+    if (asset) return Uint8Array.from(atob(asset[key]), (c) => c.charCodeAt(0));
+    const r = await fetch("./assets/" + key);
+    if (!r.ok) throw Error("Missing asset " + key);
+    return r.arrayBuffer();
+  };
+  let tex = {},
+    loader = new T.TextureLoader();
+  await Promise.all(
+    files
+      .filter((x) => x.endsWith(".png"))
+      .map(async (k) => {
+        let map = await loader.loadAsync(
+          asset ? "data:image/png;base64," + asset[k] : "./assets/" + k
+        );
+        progress();
+        map.wrapS = map.wrapT = T.RepeatWrapping;
+        map.anisotropy = 16;
+        map.colorSpace = T.SRGBColorSpace;
+        tex[k.slice(0, -4)] = map;
+      })
+  );
+  async function unzip(key) {
+    let data = await binary(key);
+    progress();
+    return new Response(
+      new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))
+    ).arrayBuffer();
+  }
+  let [hdr, track] = await Promise.all([unzip("hdr"), unzip("track")]);
+  let env = environment(hdr);
+  let { scene, camera, animate, clear } = makeScene(track, tex, env);
+  window.assets = null;
+  let renderer = new T.WebGLRenderer({
+    canvas: document.getElementById("road"),
+    antialias: true,
+    powerPreference: "high-performance",
+  });
+  renderer.shadowMap.enabled = !lite;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.07;
+  const canvas = document.getElementById("ui"),
+    ctx = canvas.getContext("2d");
+  let width,
+    height,
+    ratio = 1;
+  function resize() {
+    width = innerWidth;
+    height = innerHeight;
+    ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+    renderer.setPixelRatio(Math.min(ratio, (lite ? 1280 : 2560) / width));
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  }
+  addEventListener("resize", resize);
+  resize();
+  let state = "menu",
+    last = 0,
+    carry = 0,
+    count = 3,
+    view = "chase",
+    buttons = [],
+    hover = "",
+    best = 0,
+    muted = false,
+    steer = 0,
+    old = [],
+    rescue = 0;
+  const pad = touchPad(act, unlock);
+  let keys = new Set(),
+    key = (...arr) => arr.some((k) => keys.has(k) || pad.has(k));
+  try {
+    muted = localStorage.getItem("vetta-muted") === "1";
+  } catch {}
+  let prior = "race";
+  try {
+    best = +localStorage.getItem("vetta-best") || 0;
+  } catch {}
+  function act(id) {
+    if (id == "quality") {
+      lite = !lite;
+      renderer.shadowMap.enabled = !lite;
+      resize();
+      try {
+        localStorage.setItem("vetta-mode", lite ? "lite" : "high");
+      } catch {}
+      return;
+    }
+    if (id == "mute") {
+      muted = !muted;
+      try {
+        localStorage.setItem("vetta-muted", muted ? "1" : "0");
+      } catch {}
+      return;
+    }
+    if (id == "camera") {
+      view = view == "hood" ? "chase" : "hood";
+      return;
+    }
+    if (id == "recover") {
+      rescue = state == "race" ? 1 : 0;
+      return;
+    }
+    if (id == "pause") {
+      if (state == "pause") state = prior;
+      else if (["race", "count"].includes(state)) {
+        prior = state;
+        state = "pause";
+        pad.clear();
+      } else if (state == "results") act("menu");
+      return;
+    }
+    if (id == "resume") {
+      state = prior;
+      return;
+    }
+    if (id == "start" || id == "menu") {
+      reset();
+      clear();
+      carry = 0;
+      count = 3;
+      steer = 0;
+      rescue = 0;
+      state = id == "menu" ? "menu" : "count";
+      hover = "";
+      return;
+    }
+    if (id == "accept" && ["menu", "pause", "results"].includes(state))
+      act(state == "pause" ? "resume" : "start");
+  }
+  addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (
+      ["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
+        e.code
+      )
+    )
+      e.preventDefault();
+    if (e.repeat) return;
+    unlock();
+    keys.add(e.code);
+    act(
+      {
+        Enter: "accept",
+        KeyC: "camera",
+        KeyR: "recover",
+        KeyP: "pause",
+        Escape: "pause",
+        KeyG: "quality",
+        KeyM: "mute",
+        KeyN: "start",
+        KeyQ: "menu",
+      }[e.code]
+    );
+  });
+  addEventListener("keyup", (e) => keys.delete(e.code));
+  function suspend() {
+    keys.clear();
+    pad.clear();
+    if (["race", "count"].includes(state)) act("pause");
+    sound(cars, "pause", true, []);
+  }
+  addEventListener("blur", suspend);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) suspend();
+  });
+  addEventListener("resize", () => {
+    if (touch && innerHeight > innerWidth) suspend();
+  });
+  renderer.domElement.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    suspend();
+    fail(Error("Graphics context lost"));
+  });
+  function hit(e) {
+    let x = e.clientX * ratio,
+      y = e.clientY * ratio;
+    return (
+      buttons.find(
+        (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h
+      )?.id || ""
+    );
+  }
+  canvas.onpointermove = (e) => {
+    hover = hit(e);
+    canvas.style.cursor = hover ? "pointer" : "default";
+  };
+  canvas.onpointerdown = (e) => {
+    unlock();
+    act(hit(e));
+  };
+  document.getElementById("boot").hidden = true;
+  function frame(ms) {
+    let t = ms / 1000,
+      dt = last ? Math.min(0.1, t - last) : 0;
+    last = t;
+    let gp;
+    try {
+      gp = Array.from(navigator.getGamepads?.() || []).find(Boolean);
+    } catch {}
+    let buttonsNow = gp?.buttons || [],
+      value = (i) => buttonsNow[i]?.value || 0;
+    for (let [j, id] of [
+      [0, "accept"],
+      [1, "recover"],
+      [3, "camera"],
+      [9, "pause"],
+      [8, "menu"],
+      [5, "start"],
+    ]) {
+      if (value(j) > 0.5 && !old[j]) {
+        unlock();
+        act(id);
+      }
+      old[j] = value(j) > 0.5;
+    }
+    if (state == "count") {
+      count -= dt;
+      if (count <= 0) {
+        state = "race";
+        carry = -count;
+        dt = 0;
+      }
+    }
+    if (state == "race" || state == "results") {
+      count -= dt;
+      carry += dt;
+      let axis = gp?.axes[0] || 0,
+        dir =
+          Number(key("KeyD", "ArrowRight")) - Number(key("KeyA", "ArrowLeft"));
+      if (Math.abs(axis) > 0.105)
+        dir =
+          Math.sign(axis) * Math.pow((Math.abs(axis) - 0.105) / 0.895, 1.38);
+      let gas = Math.max(+key("KeyW", "ArrowUp"), value(7)),
+        brake = Math.max(+key("KeyS", "ArrowDown"), value(6)),
+        hand = +key("Space") || value(2);
+      while (carry >= H) {
+        steer += clamp(
+          dir - steer,
+          -H * (dir * steer > 0 ? 3.8 : 7.1),
+          H * (dir * steer > 0 ? 3.8 : 7.1)
+        );
+        step(steer, gas, brake, hand, rescue, false, H);
+        rescue = 0;
+        carry -= H;
+        if (cars[0].finish && state == "race") {
+          state = "results";
+          if (!best || cars[0].best < best) {
+            best = cars[0].best;
+            try {
+              localStorage.setItem("vetta-best", String(best));
+            } catch {}
+          }
+        }
+      }
+    }
+    let p = cars[0],
+      dist = cars.map((c) =>
+        Math.hypot(
+          (wrap(((c.s - p.s) * Math.PI * 2) / L) * L) / (2 * Math.PI),
+          p.d - c.d
+        )
+      );
+    sound(cars, state, muted, dist);
+    animate(
+      cars,
+      state == "menu" || state == "results" ? "menu" : view,
+      state,
+      count,
+      t,
+      state == "pause" ? 0 : dt
+    );
+    renderer.render(scene, camera);
+    let warn = "";
+    if (Math.abs(p.h) > 1.54 || p.u < -1) warn = "WRONG WAY";
+    else if (Math.abs(p.d) > 7.65) warn = "LOW GRIP";
+    else
+      for (let j = 0; j < 15; j++) {
+        let x = at(p.s + j * 9);
+        if (p.u * p.u > 11 / Math.max(0.0005, Math.abs(x.k)) + j * 9 * 16) {
+          warn = x.k > 0 ? "BRAKE    ››" : "‹‹    BRAKE";
+          break;
+        }
+      }
+    for (let c of cars) c.rank = rank(c);
+    pad.show(touch && ["count", "race"].includes(state));
+    buttons = hud(ctx, canvas.width, canvas.height, {
+      state,
+      car: cars,
+      clock,
+      count,
+      muted,
+      hover,
+      best,
+      warning: warn,
+      pad: !!gp,
+      touch,
+      lite,
+    });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+function fail(err) {
+  console.error(err);
+  document.getElementById("boot").hidden = false;
+  document.getElementById("status").textContent =
+    location.protocol === "file:" && !window.assets && window.files
+      ? "Run npm start or open Vetta-GT.html."
+      : "Could not load the race. Check WebGL 2 and your connection.";
+  document.getElementById("retry").hidden = false;
+}
+document.getElementById("retry").onclick = () => location.reload();
+boot().catch(fail);
