@@ -36,7 +36,7 @@ fs.writeFileSync(
 );
 fs.writeFileSync(
   "docs/index.html",
-  page('<script src="./game.js?v=3.1"></script>')
+  page('<script src="./game.js?v=3.2"></script>')
 );
 fs.writeFileSync("docs/.nojekyll", "");
 fs.writeFileSync(

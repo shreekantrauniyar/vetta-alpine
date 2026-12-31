@@ -4,7 +4,7 @@ import * as T from "three";
 import { makeScene, environment } from "../src/scene.mjs";
 import { cars, clock, H, rank, step, reset } from "../src/sim.mjs";
 import { hud } from "../src/hud.mjs";
-import { createCanvas } from "@napi-rs/canvas";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import assert from "node:assert/strict";
 let html = fs.readFileSync("release/Vetta-GT.html", "utf8"),
   assets = JSON.parse(html.split("window.assets=")[1].split("</script>")[0]);
@@ -34,6 +34,54 @@ scene.traverse((o) => {
   }
 });
 console.log(count, "meshes OK");
+const posters = await loadImage(Buffer.from(assets["circuits.png"], "base64"));
+assert.equal(posters.width, 512);
+assert.equal(posters.height, 512);
+for (const [w, h, touch] of [
+  [1024, 768, true],
+  [1194, 834, true],
+  [844, 390, true],
+  [1366, 768, false],
+  [1920, 1080, false],
+]) {
+  const ctx = createCanvas(w, h).getContext("2d");
+  const targets = hud(ctx, w, h, {
+    state: "menu",
+    car: cars,
+    posters,
+    level: 2,
+    best: 83,
+    touch,
+  });
+  assert.deepEqual(targets.map((b) => b.id).sort(), [
+    "alpine",
+    "city",
+    "friends",
+    "level0",
+    "level1",
+    "level2",
+    "mute",
+    "quality",
+    "start",
+  ]);
+  for (const [i, a] of targets.entries()) {
+    assert(
+      a.x >= 0 && a.y >= 0 && a.x + a.w <= w && a.y + a.h <= h,
+      a.id + " out of bounds"
+    );
+    if (["alpine", "city"].includes(a.id)) assert(a.w >= 100 && a.h >= 44);
+    for (const b of targets.slice(i + 1)) {
+      assert(
+        a.x + a.w <= b.x ||
+          b.x + b.w <= a.x ||
+          a.y + a.h <= b.y ||
+          b.y + b.h <= a.y,
+        a.id + " overlaps " + b.id
+      );
+    }
+  }
+}
+console.log("Menu controls OK");
 let ctx = createCanvas(1280, 720).getContext("2d");
 let frame = (state, t = 0) => {
   cars.forEach((c) => (c.rank = rank(c)));

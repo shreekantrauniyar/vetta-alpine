@@ -1,3 +1,5 @@
+import { posters } from "./posters.mjs";
+import { elevations, shopAtlas } from "./architecture.mjs";
 import { createCanvas } from "@napi-rs/canvas";
 import fs from "node:fs";
 export const dir = ".generated/";
@@ -245,25 +247,8 @@ tex("grille", 1024, 128, (c, w, h) => {
 // Keep new textures independent of the Alpine scenery seed.
 const alpineSeed = seed;
 label("nova", "NOVA   MARE", "#192644", "#5ffff0");
-tex("facade", 512, 512, (c) => {
-  for (let y = 0; y < 512; y += 32) {
-    c.fillStyle = "#1c354d";
-    c.fillRect(0, y, 512, 32);
-    for (let x = 0; x < 512; x += 32) {
-      const glass = c.createLinearGradient(0, y, 0, y + 29);
-      const lit = rnd() < 0.125;
-      glass.addColorStop(0, lit ? "#ffecd1" : "#a0c7d9");
-      glass.addColorStop(1, lit ? "#ff9660" : "#355076");
-      c.fillStyle = glass;
-      c.fillRect(x + 1, y + 2, 30, 26);
-      c.fillStyle = "rgba(17,31,61," + rnd() * 0.58 + ")";
-      c.fillRect(x + 1, y + 2, 30, 26);
-      c.fillStyle = "#bdced9";
-      c.fillRect(x, y + 29, 32, 2);
-      if (rnd() < 0.35) c.fillRect(x + 1, y + 2, 30, 4 + rnd() * 9);
-    }
-  }
-});
+tex("facade", 2048, 2048, (c) => elevations(c, rnd));
+seed = alpineSeed;
 tex("bay", 512, 512, (c) => {
   c.fillStyle = "#167597";
   c.fillRect(0, 0, 512, 512);
@@ -274,60 +259,7 @@ tex("bay", 512, 512, (c) => {
 });
 seed = alpineSeed;
 // One atlas for the shop fronts and hanging signs.
-tex("arcade", 1024, 2048, (c) => {
-  const names = [
-    "MIRAGE",
-    "NOVA",
-    "RADIO",
-    "SAFFRON",
-    "ORBIT",
-    "LUNA",
-    "MARINA",
-    "MOTEL",
-  ];
-  names.forEach((name, i) => {
-    c.save();
-    c.translate(0, 256 * i);
-    const tint = [
-      "#ff576a",
-      "#65ebff",
-      "#ffd890",
-      "#ff8942",
-      "#ef8cfc",
-      "#ffe9ae",
-      "#70f7da",
-      "#ff567c",
-    ][i];
-    c.fillStyle = "#100e18";
-    c.fillRect(0, 0, 1024, 256);
-    c.strokeStyle = tint;
-    c.fillStyle = tint;
-    c.lineWidth = 4;
-    c.shadowColor = tint;
-    c.shadowBlur = 16;
-    c.strokeRect(10, 10, 492, 236);
-    c.textAlign = "center";
-    c.font = "bold 98px Arial";
-    c.fillText(name, 256, 154, 446);
-    c.font = "bold 24px Arial";
-    c.fillText("•   N O V A    M A R E   •", 256, 210);
-    c.shadowBlur = 0;
-    for (let j = 0; j < 8; j++) {
-      const x = 514 + j * 64;
-      const grad = c.createLinearGradient(0, 12, 0, 246);
-      grad.addColorStop(0, "#fff5ce");
-      grad.addColorStop(0.45, j % 3 ? "#ce8859" : "#77504b");
-      grad.addColorStop(1, "#211427");
-      c.fillStyle = grad;
-      c.fillRect(x, 10, 59, 230);
-      c.fillStyle = "#291d27";
-      c.fillRect(x, 64, 59, 7);
-      for (let k = 0; k < 6; k++)
-        c.fillRect(x + rnd() * 43, 181 - rnd() * 30, 9, 77);
-    }
-    c.restore();
-  });
-});
+tex("arcade", 1024, 2048, (c) => shopAtlas(c, rnd));
 tex("festoon", 128, 128, (c) => {
   c.clearRect(0, 0, 128, 128);
   const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -343,3 +275,4 @@ tex("festoon", 128, 128, (c) => {
   c.fillRect(0, 0, 128, 128);
 });
 seed = alpineSeed;
+tex("circuits", 512, 512, posters);

@@ -1,5 +1,6 @@
+import { menu } from "./menu.mjs";
 import { lettering } from "./lettering.mjs";
-import { city, at, road, L } from "./track.mjs";
+import { at, road } from "./track.mjs";
 import { names, colors } from "./pose.mjs";
 const ink = "#0b1016ed",
   white = "#f8f7f2",
@@ -23,6 +24,7 @@ export function hud(
     warning = "",
     pad = false,
     touch = false,
+    posters,
     lite = false,
     level = 0,
     local = 0,
@@ -133,7 +135,24 @@ export function hud(
       }
     else dot(x, y, 5.2, orange);
   }
-  if (state == "menu" || state == "pause" || state == "results") {
+  if (state === "menu")
+    return menu(c, w, h, scale, {
+      box,
+      word,
+      brand,
+      stripe,
+      route,
+      buttons,
+      level,
+      hover,
+      muted,
+      lite,
+      touch,
+      pad,
+      record: best ? time(best) : "",
+      posters,
+    });
+  if (state == "pause" || state == "results") {
     let g = c.createLinearGradient(0, 0, w * 0.66, 0);
     g.addColorStop(0, "#070c13fa");
     g.addColorStop(0.42, "#090e15df");
@@ -145,184 +164,7 @@ export function hud(
     box(0, 0, w, h, g);
     l = 65;
     brand(l, 48);
-    if (state == "menu") {
-      const y = h * 0.5 - 218;
-      function caption(text, x, top, size, color, spacing = 1.4) {
-        c.save();
-        c.font = "bold " + size + "px Arial, sans-serif";
-        c.textAlign = "left";
-        c.textBaseline = "middle";
-        c.fillStyle = color;
-        for (const ch of text) {
-          c.fillText(ch, x, top);
-          x += c.measureText(ch).width + spacing;
-        }
-        c.restore();
-      }
-      function plate(id, x, top, width, height, color) {
-        buttons.push({
-          id,
-          x: x * scale,
-          y: top * scale,
-          w: width * scale,
-          h: height * scale,
-        });
-        c.fillStyle = color;
-        c.beginPath();
-        c.moveTo(x + 8, top);
-        c.lineTo(x + width, top);
-        c.lineTo(x + width - 8, top + height);
-        c.lineTo(x, top + height);
-        c.closePath();
-        c.fill();
-      }
-      caption("GT SERIES", l, y, 12, orange, 2.6);
-      stripe(l + 114, y - 6, 2, 12, "#ffffff70");
-      plate(
-        "map",
-        r - 281,
-        28,
-        281,
-        48,
-        hover === "map" ? "#cf4325" : "#101927f5"
-      );
-      caption(
-        city ? "01   /   MONTE RIVA" : "02   /   NOVA MARE",
-        r - 262,
-        52,
-        14,
-        white,
-        1.1
-      );
-      caption("SWITCH  ›", r - 94, 52, 11, "#ff9466", 0.8);
-      caption(city ? "ROUND 02" : "ROUND 01", l + 129, y, 12, silver, 2.1);
-      const metallic = c.createLinearGradient(0, y + 25, 0, y + 96);
-      metallic.addColorStop(0, "#ffffff");
-      metallic.addColorStop(0.58, "#f9fafc");
-      metallic.addColorStop(1, "#b7c9d7");
-      lettering(c, city ? "NOVA" : "MONTE", l, y + 24, 70, metallic);
-      const ember = c.createLinearGradient(0, y + 102, 0, y + 184);
-      ember.addColorStop(0, "#ff8141");
-      ember.addColorStop(1, "#ff4318");
-      lettering(c, city ? "MARE" : "RIVA", l, y + 102, city ? 71 : 82, ember);
-      for (let j = 0; j < 3; j++)
-        stripe(
-          l + 324 + j * 16,
-          y + 102,
-          10,
-          82,
-          ["#ff602c", "#ff602c88", "#ff602c40"][j]
-        );
-      for (let j = 0; j < 3; j++)
-        box(l + j * 7, y + 205, 7, 13, ["#30ae76", white, "#ff423d"][j]);
-      caption(
-        city ? "RAIN  •  NIGHT" : "ITALIAN ALPS",
-        l + 31,
-        y + 212,
-        11,
-        white
-      );
-      caption(
-        (L / 1000).toFixed(2) + " KM   /   3 LAPS   /   6 DRIVERS",
-        l + 155,
-        y + 212,
-        11,
-        silver,
-        0.85
-      );
-      caption("DIFFICULTY", l, y + 251, 11, silver, 2.1);
-      box(l + 108, y + 250, 260, 1, "#ffffff40");
-      for (let i = 0; i < 3; i++) {
-        const x = l + i * 125,
-          top = y + 267,
-          id = "level" + i,
-          chosen = i === level;
-        plate(
-          id,
-          x,
-          top,
-          120,
-          42,
-          chosen ? white : hover === id ? "#435260" : "#16202bf2"
-        );
-        for (let j = 0; j < 3; j++)
-          stripe(
-            x + 18 + j * 5,
-            top + 26 - 3 * j,
-            3,
-            7 + j * 3,
-            j <= i ? orange : "#73818c80"
-          );
-        word(
-          ["EASY", "MEDIUM", "HARD"][i],
-          x + 70,
-          top + 22,
-          14,
-          chosen ? "#0a111a" : white,
-          "center",
-          true,
-          900
-        );
-      }
-      word(
-        [
-          "Steering and brake assist  •  Slower rivals",
-          "Light steering and brake assist",
-          "Manual steering and braking  •  Fast rivals",
-        ][level],
-        l,
-        y + 330,
-        14,
-        silver
-      );
-      for (const [id, label, x, width] of [
-        ["start", "SOLO RACE", l, 170],
-        ["friends", "MULTIPLAYER", l + 176, 194],
-      ]) {
-        const hot = hover === id;
-        plate(
-          id,
-          x,
-          y + 353,
-          width,
-          55,
-          hot ? white : id === "start" ? orange : "#1c2936f7"
-        );
-        c.save();
-        c.translate(x + 19, y + 381);
-        c.transform(1, 0, -0.14, 1, 0, 0);
-        caption(label, 0, 0, 15, hot ? "#0c1823" : white, 0.65);
-        c.restore();
-        word(
-          "›",
-          x + width - 25,
-          y + 378,
-          28,
-          hot ? "#0c1823" : white,
-          "center"
-        );
-      }
-      if (!touch)
-        word(
-          pad
-            ? "A   Solo race"
-            : "T   Track     /    1  2  3    Difficulty      /      Enter    Solo      /      F    Friends",
-          l,
-          y + 435,
-          12,
-          silver
-        );
-      if (best > 0)
-        word(
-          "PERSONAL BEST    " + time(best),
-          r,
-          h - 93,
-          14,
-          white,
-          "right",
-          true
-        );
-    } else if (state == "pause") {
+    if (state == "pause") {
       word(
         guestMenu ? "RACE LIVE" : "PAUSED",
         l,
@@ -396,18 +238,18 @@ export function hud(
       else button("start", "RACE AGAIN", l, 505, 246, true);
       button("menu", "MAIN MENU", l + 259, 505, 246);
     }
-    box(l, h - 70, w - l * 2, 1, "#ffffff42");
-    word(
-      touch
-        ? "Steer on the left    /    Brake and accelerate on the right"
-        : pad
-        ? "RT   Accelerate      LT   Brake / reverse      LS   Steer      X   Handbrake      Y   View      B   Recover      Menu   Pause"
-        : "W S   Throttle / brake / reverse     A D   Steer     SPACE   Handbrake     C   Camera     R   Recover     P   Pause",
-      l,
-      h - 38,
-      13,
-      silver
-    );
+    if (!touch) {
+      box(l, h - 70, w - l * 2, 1, "#ffffff42");
+      word(
+        pad
+          ? "RT   Accelerate      LT   Brake / reverse      LS   Steer      X   Handbrake      Y   View      B   Recover      Menu   Pause"
+          : "W S   Throttle / brake / reverse     A D   Steer     SPACE   Handbrake     C   Camera     R   Recover     P   Pause",
+        l,
+        h - 38,
+        13,
+        silver
+      );
+    }
     for (const [id, x, label] of [
       [
         "quality",
@@ -430,7 +272,6 @@ export function hud(
       box(x, 34, 128, 43, hover === id ? orange : ink);
       word(label, x + 64, 56, 12, white, "center");
     }
-    // footer
 
     return buttons;
   }

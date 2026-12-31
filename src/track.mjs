@@ -94,3 +94,12 @@ export function at(s, d = 0) {
     k: p.k + (q.k - p.k) * t,
   };
 }
+
+// A fresh circuit should not reconnect to the room from a previous invite.
+export function circuitLink(href, nextCity) {
+  const url = new URL(href);
+  url.hash = "";
+  if (nextCity) url.searchParams.set("map", "city");
+  else url.searchParams.delete("map");
+  return url.href;
+}

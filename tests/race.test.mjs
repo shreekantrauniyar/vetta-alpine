@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync as read } from "node:fs";
 import { cars, step, reset, H, rank, clock } from "../src/sim.mjs";
-import { at, L } from "../src/track.mjs";
+import { at, L, circuitLink } from "../src/track.mjs";
 import { touchPad } from "../src/input.mjs";
 test("track wraps in either direction", () => {
   for (let s of [-5, 0, 32, L - 2]) {
@@ -92,4 +92,15 @@ test("room controls, recovery and client snapshots", () => {
   assert.ok(Math.abs(cars[1].s - guest[1].s) < 0.001);
   assert.equal(controls([1, 0], input, 0), input);
   assert.equal(restore([], guest), false);
+});
+
+test("switching circuits clears a previous invite and preserves the Pages path", () => {
+  const home = "https://example.org/vetta-alpine/";
+  const city = circuitLink(home + "#race=test", true);
+  assert.equal(city, home + "?map=city");
+  assert.equal(circuitLink(city + "#race=test", false), home);
+  assert.equal(
+    circuitLink("file:///tmp/Vetta-GT.html", true),
+    "file:///tmp/Vetta-GT.html?map=city"
+  );
 });

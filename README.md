@@ -73,7 +73,7 @@ Static scenery uses baked vertex shading in both modes. High Detail adds local p
 
 ### Nova Mare
 
-[Race Nova Mare](https://shreekantrauniyar.github.io/vetta-alpine/?map=city) or use the upper-right switch on the home screen (T). Switching circuits reloads the game. Each circuit has separate solo records for all three difficulties. Choose a circuit before creating a room so the invite carries the correct map.
+[Race Nova Mare](https://shreekantrauniyar.github.io/vetta-alpine/?map=city) or select either illustrated card under **Select map** on the home screen (T toggles circuits). Switching circuits reloads the game. Each circuit has separate solo records for all three difficulties. Choose a circuit before creating a room so the invite carries the correct map.
 
 The waterfront course uses batched geometry, repeated window textures and emissive trim. Only the selected course geometry downloads on the web. Rendering targets up to 60 fps with adaptive resolution. For lower GPU load use Performance (G). Actual speed and heat depend on hardware, browser and cooling.
 

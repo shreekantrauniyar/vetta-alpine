@@ -2,7 +2,7 @@ import { room, restore } from "./room.mjs";
 import { touchPad } from "./input.mjs";
 import * as T from "three";
 import { cars, step, reset, H, clock, rank, clamp, sat } from "./sim.mjs";
-import { city, at, L, wrap } from "./track.mjs";
+import { city, at, L, wrap, circuitLink } from "./track.mjs";
 import { hud } from "./hud.mjs";
 import { unlock, sound } from "./sound.mjs";
 import { makeScene, environment } from "./scene.mjs";
@@ -43,7 +43,7 @@ async function boot() {
       "Loading circuit  " + Math.round((100 * ++loaded) / files.length) + "%");
   const binary = async (key) => {
     if (asset) return Uint8Array.from(atob(asset[key]), (c) => c.charCodeAt(0));
-    const r = await fetch("./assets/" + key + "?v=3.1");
+    const r = await fetch("./assets/" + key + "?v=3.2");
     if (!r.ok) throw Error("Missing asset " + key);
     return r.arrayBuffer();
   };
@@ -54,7 +54,9 @@ async function boot() {
       .filter((x) => x.endsWith(".png"))
       .map(async (k) => {
         let map = await loader.loadAsync(
-          asset ? "data:image/png;base64," + asset[k] : "./assets/" + k
+          asset
+            ? "data:image/png;base64," + asset[k]
+            : "./assets/" + k + "?v=3.2"
         );
         progress();
         map.wrapS = map.wrapT = T.RepeatWrapping;
@@ -132,7 +134,9 @@ async function boot() {
     elapsed = samples = 0;
   }
   setPerformance(lite);
+  let menuKey;
   function resize() {
+    menuKey = null;
     width = innerWidth;
     height = innerHeight;
     ratio = Math.min(window.devicePixelRatio || 1, lite ? 1.25 : 2);
@@ -210,12 +214,13 @@ async function boot() {
   });
   function act(id) {
     if (lobby.open) return;
-    if (id === "map" && state === "menu") {
-      const url = new URL(location.href);
-      url.hash = "";
-      if (city) url.searchParams.delete("map");
-      else url.searchParams.set("map", "city");
-      location.assign(url.href);
+    if (state === "menu" && ["map", "city", "alpine"].includes(id)) {
+      const next = id === "map" ? !city : id === "city";
+      if (next === city) return;
+      status.textContent = next ? "Loading Nova Mare…" : "Loading Monte Riva…";
+      document.getElementById("boot").hidden = false;
+
+      location.assign(circuitLink(location.href, next));
       return;
     }
     if (id === "menu") {
@@ -359,6 +364,13 @@ async function boot() {
     act(hit(e));
   };
   document.getElementById("boot").hidden = true;
+  // Returning via browser history can restore the switching overlay.
+  addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      document.getElementById("boot").hidden = true;
+      menuKey = null;
+    }
+  });
   let lastDraw = -1000,
     previousState = "";
   let nextFrame = 0;
@@ -506,23 +518,31 @@ async function boot() {
       }
     for (let c of cars) c.rank = rank(c);
     pad.show(touch && ["count", "race"].includes(shown));
-    buttons = hud(ctx, canvas.width, canvas.height, {
-      state: shown,
-      level: net.difficulty,
-      local: net.local,
-      roster: net.roster,
-      guestMenu,
-      car: cars,
-      clock: net.local ? remoteClock : clock,
-      count,
-      muted,
-      hover,
-      best,
-      warning: warn,
-      pad: !!gp,
-      touch,
-      lite,
-    });
+    // The menu overlay is a separate canvas. Only the 3D scene moves at idle.
+    const keyForMenu =
+      shown === "menu"
+        ? [hover, muted, lite, net.difficulty, best, !!gp].join("/")
+        : null;
+    if (!keyForMenu || keyForMenu !== menuKey)
+      buttons = hud(ctx, canvas.width, canvas.height, {
+        posters: tex.circuits.image,
+        state: shown,
+        level: net.difficulty,
+        local: net.local,
+        roster: net.roster,
+        guestMenu,
+        car: cars,
+        clock: net.local ? remoteClock : clock,
+        count,
+        muted,
+        hover,
+        best,
+        warning: warn,
+        pad: !!gp,
+        touch,
+        lite,
+      });
+    menuKey = keyForMenu;
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
