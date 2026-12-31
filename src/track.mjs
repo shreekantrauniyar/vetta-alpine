@@ -78,6 +78,14 @@ export const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)),
   mod = (x) => ((x % L) + L) % L;
 for (let i = 0; i < N; i++)
   road[i].k = wrap(road[(i + 3) % N].a - road[(i + N - 3) % N].a) / (6 * ds);
+// The driving and braking lookahead loops only need curvature. Match at()
+// exactly without computing a full world transform for every sample.
+export function curvature(s) {
+  const f = mod(s) / ds,
+    i = Math.floor(f) % N,
+    k = road[i].k;
+  return k + (road[(i + 1) % N].k - k) * (f % 1);
+}
 export function at(s, d = 0) {
   let f = mod(s) / ds,
     i = Math.floor(f) % N,

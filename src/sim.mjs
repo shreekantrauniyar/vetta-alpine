@@ -1,4 +1,4 @@
-import { L, N, ds, road, at, wrap, mod } from "./track.mjs";
+import { L, curvature, at, wrap } from "./track.mjs";
 const { sin, cos, abs, atan, atan2, min, max, sqrt, exp, tanh, pow } = Math;
 export const clamp = (x, a, b) => min(b, max(a, x)),
   sat = (x) => clamp(x, 0, 1);
@@ -174,7 +174,7 @@ function pilot(c, dt, level) {
   let goal = 76 * pace;
   for (let j = 0; j < 32; j++) {
     let dist = j * 7,
-      curv = abs(at(c.s + dist).k);
+      curv = abs(curvature(c.s + dist));
     goal = min(
       goal,
       sqrt(
@@ -185,7 +185,11 @@ function pilot(c, dt, level) {
   }
   let line =
     (c.id % 2 ? -1 : 1) * 1.95 +
-    clamp(58 * at(c.s + look).k - 48 * at(c.s + look + 34).k, -1.1, 1.1);
+    clamp(
+      58 * curvature(c.s + look) - 48 * curvature(c.s + look + 34),
+      -1.1,
+      1.1
+    );
   let ahead = 44,
     other = 0;
   c.pass = max(0, c.pass - dt);
@@ -198,7 +202,7 @@ function pilot(c, dt, level) {
       other = i;
     }
   }
-  if (ahead < 27 && c.pass <= 0 && abs(at(c.s + 22).k) < 0.009) {
+  if (ahead < 27 && c.pass <= 0 && abs(curvature(c.s + 22)) < 0.009) {
     let b = cars[other];
     if (speed > b.u + 0.3 || ahead < 13) {
       c.lane = b.d > 0 ? -2.65 : 2.65;
@@ -228,7 +232,7 @@ function pilot(c, dt, level) {
   let angle = wrap(atan2(q.x - p.x, p.z - q.z) - p.a - c.h);
   let turn =
     ((5.36 * sin(angle)) / look +
-      0.0016 * speed * speed * at(c.s + look * 0.45).k -
+      0.0016 * speed * speed * curvature(c.s + look * 0.45) -
       0.018 * c.w) /
     min(0.56, 31 / (speed * speed + 36) + 0.028);
   if (speed < 1.3 || abs(c.h) > 1.15) c.stuck += dt;
@@ -267,7 +271,7 @@ function assisted(c, turn, gas, brake, hand, dt, level) {
   const limit = min(0.56, 31 / (speed * speed + 36) + 0.028);
   const assist = clamp(
     (curve * 2.68 +
-      0.0016 * speed * speed * at(c.s + look * 0.45).k -
+      0.0016 * speed * speed * curvature(c.s + look * 0.45) -
       0.018 * c.w) /
       limit,
     -1,
@@ -279,7 +283,7 @@ function assisted(c, turn, gas, brake, hand, dt, level) {
     goal = min(
       goal,
       sqrt(
-        (easy ? 7.5 : 9.8) / max(0.001, abs(at(c.s + dist).k)) +
+        (easy ? 7.5 : 9.8) / max(0.001, abs(curvature(c.s + dist))) +
           14 * max(0, dist - speed * 0.5)
       )
     );
@@ -303,6 +307,11 @@ function assisted(c, turn, gas, brake, hand, dt, level) {
   c.w += (yaw - c.w) * dt * (easy ? 13 : 6);
   c.v *= 1 - dt * (easy ? 5 : 2);
 }
+const steeringRates = [5.8, 4.8, 3.8];
+export function steerTowards(current, target, dt, level) {
+  const delta = dt * (target * current > 0 ? steeringRates[level] : 8.5);
+  return current + clamp(target - current, -delta, delta);
+}
 export function step(
   turn,
   gas,
@@ -323,7 +332,15 @@ export function step(
         recover(c);
         input.rescue = false;
       }
-      assisted(c, input.turn, input.gas, input.brake, input.hand, dt, level);
+      const steering = remote
+        ? (c.remoteSteer = steerTowards(
+            c.remoteSteer ?? 0,
+            input.turn,
+            dt,
+            level
+          ))
+        : turn;
+      assisted(c, steering, input.gas, input.brake, input.hand, dt, level);
     } else pilot(c, dt, level);
   }
   for (let i = 0; i < 6; i++)

@@ -104,3 +104,15 @@ test("switching circuits clears a previous invite and preserves the Pages path",
     "file:///tmp/Vetta-GT.html?map=city"
   );
 });
+
+import { curvature } from "../src/track.mjs";
+import { time } from "../src/hud.mjs";
+test("lookahead matches the circuit through turns and across the finish line", () => {
+  for (let i = -500; i < 8500; i++)
+    assert.equal(curvature(i * 0.937), at(i * 0.937).k);
+});
+test("lap times round to milliseconds across minute boundaries", () => {
+  assert.equal(time(59.9997), "1:00.000");
+  assert.equal(time(60.001), "1:00.001");
+  assert.equal(time(-0.001), "0:00.000");
+});

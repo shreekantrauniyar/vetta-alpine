@@ -82,6 +82,7 @@ function createPipeline() {
     textureHeight: 216,
     multisample: 0,
   });
+  mirror.camera.layers.enable(2);
   const target = (depthBuffer) =>
     new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer });
   const full = target(true),

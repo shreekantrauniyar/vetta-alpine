@@ -10,7 +10,7 @@ export const names = [
   "R. NAIR",
   "F. KLEIN",
 ];
-export function pose(c, mode = "chase", orbit = 0) {
+export function pose(c, mode = "chase", orbit = 0, lookAhead = 0) {
   let p = at(c.s, c.d),
     a = p.a + c.h,
     g = Math.atan(p.g),
@@ -52,7 +52,7 @@ export function pose(c, mode = "chase", orbit = 0) {
       6.21 + 0.007 * Math.abs(c.u),
       A
     );
-    target = offset(0, 0.58, -9.25, A);
+    target = offset(lookAhead, 0.58, -9.25, A);
     fov = 53 + Math.max(0, c.u) * 0.086;
   }
   return { body, wheels, pos, target, fov };

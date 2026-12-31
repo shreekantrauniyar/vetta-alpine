@@ -164,6 +164,9 @@ export function stands(scene, atlas) {
       if (!arr.length) return;
       let model = new T.InstancedMesh(near, mat, arr.length);
       arr.forEach((m, j) => model.setMatrixAt(j, m));
+      // Layer 1 is the main camera's 3D crowd. Layer 2 is the low-res
+      // reflection camera's substitute for nearby spectators.
+      model.layers.set(1);
       model.receiveShadow = true;
       model.computeBoundingSphere();
       people.add(model);
@@ -179,11 +182,13 @@ export function stands(scene, atlas) {
   people.updateDistance = (pos, lite) => {
     for (const m of fallback) {
       const dist = m.geometry.boundingSphere.center.distanceTo(pos);
-      m.visible = dist < 290 && (lite || dist > 75);
+      m.visible = dist < 290;
+      m.layers.set(lite || dist > 75 ? 0 : 2);
     }
     for (let m of people.children) {
       let d = m.boundingSphere.center.distanceTo(pos);
-      m.visible = !lite && !fallback[m.userData.bank].visible && d < 290;
+      m.visible =
+        !lite && fallback[m.userData.bank].layers.isEnabled(2) && d < 290;
       m.geometry = d < 34 ? m.userData.near : m.userData.far;
     }
   };

@@ -16,7 +16,7 @@ let env = environment(binary("hdr")),
   tex = {};
 for (let a in assets)
   if (a.endsWith(".png")) tex[a.split(".")[0]] = new T.Texture();
-let { scene, camera, animate, clear } = makeScene(
+let { scene, camera, animate, clear, setPerformance } = makeScene(
   binary(process.env.VETTA_MAP === "city" ? "city" : "track"),
   tex,
   env
@@ -125,3 +125,23 @@ for (let t = 0; t < 1500; t++) {
 reset();
 assert(cars[0].lap == 1 && clock == 0);
 console.log("Reset OK");
+const wheels = scene.getObjectByName("Distant wheels");
+const pools = scene.getObjectByName("Road lighting");
+for (const quality of [false, true, false]) {
+  setPerformance(quality);
+  // Exercise changes in camera, pose, wheel detail and driver seat.
+  for (const s of [0, 260, 556, 925, 1200, 1680, 2100]) {
+    for (const car of cars) car.s = s + car.id * 18;
+    for (const local of [0, 3, 5]) {
+      animate(cars, "chase", "race", 0, 1, 1 / 60, local);
+      assert(wheels.count > 0 && wheels.count <= 20);
+      assert(wheels.instanceMatrix.array.every(Number.isFinite));
+      if (process.env.VETTA_MAP === "city") {
+        assert(pools.count > 0 && pools.count <= 12);
+        assert(pools.instanceMatrix.array.every(Number.isFinite));
+      } else assert(!pools);
+      assert(camera.quaternion.toArray().every(Number.isFinite));
+    }
+  }
+}
+console.log("Chase views and vehicle details OK");

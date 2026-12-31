@@ -1,14 +1,22 @@
 import { menu } from "./menu.mjs";
 import { lettering } from "./lettering.mjs";
-import { at, road } from "./track.mjs";
+import { at, road, L } from "./track.mjs";
 import { names, colors } from "./pose.mjs";
 const ink = "#0b1016ed",
   white = "#f8f7f2",
   orange = "#ff592c",
   silver = "#c6cdd1",
   fade = "#0b1016bd";
-export const time = (t) =>
-  Math.floor(t / 60) + ":" + (t % 60).toFixed(3).padStart(6, "0");
+export function time(t) {
+  const ms = Math.max(0, Math.round(t * 1000));
+  return (
+    Math.floor(ms / 60000) +
+    ":" +
+    String(Math.floor(ms / 1000) % 60).padStart(2, "0") +
+    "." +
+    String(ms % 1000).padStart(3, "0")
+  );
+}
 export function hud(
   c,
   W,
@@ -280,11 +288,15 @@ export function hud(
   word("POS", l + 18, 56, 11, silver);
   word(p.rank, l + 18, 76, 24, white, "left", true, 900);
   word("/ 6", l + 40, 78, 14, silver);
+  const lapProgress = Math.max(0, Math.min(1, p.s / L - p.lap + 1));
+  box(l + 4, 90, 178, 3, "#44505c");
+  box(l + 4, 90, 178 * lapProgress, 3, orange);
   box(l + 87, 50, 1, 31, "#ffffff49");
   word("LAP", l + 106, 56, 11, silver);
   word(p.lap, l + 106, 76, 24, white, "left", true, 900);
   word("/ 3", l + 128, 78, 14, silver);
   box(r - 205, 38, 205, 55, ink);
+  box(r - 4, 38, 4, 55, orange);
   word("LAP TIME", r - 192, 56, 11, silver);
   word(time(clock - p.last), r - 13, 69, 24, white, "right", true);
   if (p.best) {
@@ -336,7 +348,16 @@ export function hud(
   if (state == "count" || clock < 0.78) {
     let t = state == "count" ? Math.ceil(count) : "GO";
     box(m - 88, h * 0.225, 176, 96, ink);
-    box(m - 88, h * 0.225 + 92, 176, 4, orange);
+    for (let j = 0; j < 3; j++) {
+      const active = state !== "count" || j <= 3 - t;
+      box(
+        m - 88 + 60 * j,
+        h * 0.225 + 91,
+        56,
+        5,
+        active ? (state === "count" ? orange : "#4de8a5") : "#435162"
+      );
+    }
     word(t, m, h * 0.225 + 49, 62, white, "center", true, 900);
   } else if (warning) {
     box(m - 92, 42, 184, 34, ink);

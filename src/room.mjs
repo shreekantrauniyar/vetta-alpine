@@ -19,9 +19,9 @@ export function controls(packet, old, now) {
   const [turn, gas, brake, hand, reset] = packet;
   return {
     turn: Math.max(-1, Math.min(1, turn)),
-    gas: +(gas > 0),
-    brake: +(brake > 0),
-    hand: +(hand > 0),
+    gas: Math.max(0, Math.min(1, gas)),
+    brake: Math.max(0, Math.min(1, brake)),
+    hand: Math.max(0, Math.min(1, hand)),
     rescue: old.rescue || reset === 1,
     seen: now,
   };
@@ -67,14 +67,29 @@ export function restore(rows, cars, blend = 1) {
   )
     return false;
   rows.forEach((row, i) => {
-    let c = cars[i];
-    fields.forEach((k, j) => {
-      let v = row[j];
-      c[k] = j < 11 && Math.abs(c[k] - v) < 8 ? c[k] + (v - c[k]) * blend : v;
-    });
+    const c = cars[i];
+    for (let j = 11; j < fields.length; j++) c[fields[j]] = row[j];
     c.times = row.slice(-3);
   });
+  blendRemote(rows, cars, blend);
   return true;
+}
+// Inputs are validated by restore on receipt. Spread the continuous pose over
+// one host update interval while timing, laps and finish positions stay authoritative.
+export function blendRemote(rows, cars, blend) {
+  for (let i = 0; i < 6; i++) {
+    const c = cars[i],
+      row = rows[i];
+    for (let j = 0; j < 11; j++) {
+      const k = fields[j],
+        target = row[j];
+      let delta = target - c[k];
+      if (k === "h" && Math.abs(delta) > Math.PI)
+        delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+      c[k] =
+        blend === 1 || Math.abs(delta) >= 8 ? target : c[k] + delta * blend;
+    }
+  }
 }
 export function room({ start, quit, level, onFrame }) {
   const el = (id) => document.getElementById(id),
@@ -97,15 +112,16 @@ export function room({ start, quit, level, onFrame }) {
     remoteLevel = 0,
     lastSeen = 0,
     first = true;
+  let joining;
   const target = location.hash.match(/^#race=([a-zA-Z0-9-]{20,70})$/)?.[1];
   function close() {
     epoch++;
     clearTimeout(timer);
+    links.clear();
     peer?.destroy();
     peer = null;
     channel = null;
     players.clear();
-    links.clear();
     started = host = false;
     local = last = 0;
     first = true;
@@ -118,7 +134,7 @@ export function room({ start, quit, level, onFrame }) {
     show(msg);
     go.hidden = false;
     go.textContent = "Try again";
-    go.onclick = () => open(target);
+    go.onclick = () => open(joining);
   }
   function show(msg) {
     message.textContent = msg;
@@ -141,9 +157,10 @@ export function room({ start, quit, level, onFrame }) {
     }
     for (const [id, c] of links) send(c, { id, roster, level: level() });
   }
-  function accept(c) {
+  function accept(c, token) {
     c.on("error", () => c.close());
     c.on("open", () => {
+      if (token !== epoch) return c.close();
       if (started || links.size >= 5) {
         send(c, { busy: true });
         setTimeout(() => c.close(), 500);
@@ -155,7 +172,7 @@ export function room({ start, quit, level, onFrame }) {
       players.set(id, idle());
       update();
       c.on("data", (p) => {
-        if (players.has(id))
+        if (links.get(id) === c)
           players.set(id, controls(p, players.get(id), performance.now()));
       });
       c.on("close", () => {
@@ -204,6 +221,7 @@ export function room({ start, quit, level, onFrame }) {
   }
   async function open(id) {
     close();
+    joining = id;
     host = !id;
     const token = epoch;
     show(host ? "Creating room…" : "Connecting to the host…");
@@ -228,7 +246,7 @@ export function room({ start, quit, level, onFrame }) {
           );
       });
       peer.on("connection", (c) => {
-        if (host && token === epoch) accept(c);
+        if (host && token === epoch) accept(c, token);
         else c.close();
       });
       peer.on("open", () => {

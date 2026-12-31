@@ -2,7 +2,14 @@
 
 Race five rivals through the Italian Alps or along the Nova Mare waterfront. Three laps, two camera angles and one goal — cross the line first.
 
-**[Play on GitHub Pages](https://shreekantrauniyar.github.io/vetta-alpine/)**
+**[Race Monte Riva](https://shreekantrauniyar.github.io/vetta-alpine/)** · **[Race Nova Mare](https://shreekantrauniyar.github.io/vetta-alpine/?map=city)**
+
+| Circuit | Distance | Conditions |
+|---|---:|---|
+| Monte Riva | 2.49 km | Alpine climbs and fast bends in daylight |
+| Nova Mare | 2.55 km | Waterfront straight, night streets and a cable-stayed bridge |
+
+Pick a circuit from **Select map**, choose a difficulty, then select **Solo Race** or **Multiplayer**. Start on Easy for automatic corner braking and steering assistance.
 
 ![Monte Riva grandstand and car 07 — development render](assets/grid.png)
 
@@ -12,6 +19,8 @@ The game runs in a modern browser with WebGL 2, Web Audio and DecompressionStrea
 
 | Action | Keyboard | Standard controller |
 |---|---|---|
+| Switch circuit | T | Use the map cards |
+| Difficulty | 1 / 2 / 3 | Use the difficulty buttons |
 | Start or resume | Enter | A |
 | Accelerate | W or ↑ | RT |
 | Brake, then reverse | S or ↓ | LT |
@@ -43,7 +52,7 @@ npm ci
 npm run check
 ```
 
-The build creates the circuit and textures, bundles the game, and exports both docs/ and the standalone HTML. Tests exercise geometry, race completion, recovery, controls and release asset parity. The native canvas package uses local system fonts, so regenerated decals can differ slightly between platforms.
+The build creates the circuit and textures, bundles the game, and exports both docs/ and the standalone HTML. Tests exercise geometry, race completion, recovery, controls, camera views, menu layout and release asset parity. A simulated PeerJS connection covers room setup, rematches and disconnects. Rendering budgets count visible meshes and triangles in selected views. These checks do not measure live GPU frame rates or network latency. The native canvas package uses local system fonts, so regenerated decals can differ slightly between platforms.
 
 - src/sim.mjs runs the car physics and opponents at 120 fixed steps per second.
 - src/scene.mjs, fans.mjs and pose.mjs handle rendering, spectators and cameras.
@@ -69,7 +78,7 @@ Online rooms use PeerJS 1.5.5 loaded from jsDelivr on demand, PeerJS Cloud signa
 
 ### Lighting and graphics
 
-Static scenery uses baked vertex shading in both modes. High Detail adds local planar asphalt reflections refreshed every third draw, quarter-resolution bloom, color grading and peripheral speed blur above 79 km/h. The HUD stays sharp. Performance mode releases these render targets. Devices without floating-point render targets use direct rendering.
+Static scenery uses baked vertex shading in both modes. Distant wheels share one draw call. The chase camera looks slightly into upcoming bends. The lap progress bar below the position counter resets at each lap. High Detail adds local planar asphalt reflections refreshed every third draw, quarter-resolution bloom, color grading and peripheral speed blur above 79 km/h. The HUD stays sharp. Performance mode releases these render targets. Devices without floating-point render targets use direct rendering.
 
 ### Nova Mare
 
@@ -77,4 +86,4 @@ Static scenery uses baked vertex shading in both modes. High Detail adds local p
 
 The waterfront course uses batched geometry, repeated window textures and emissive trim. Only the selected course geometry downloads on the web. Rendering targets up to 60 fps with adaptive resolution. For lower GPU load use Performance (G). Actual speed and heat depend on hardware, browser and cooling.
 
-Nova Mare runs at night with overhead lights and lit shop fronts. High Detail adds planar reflections to the wet pavement. Performance uses a shader approximation.
+Nova Mare runs at night with overhead lights, lit shop fronts and projected headlight and brake-light reflections. There is no falling rain. High Detail adds planar reflections to the wet pavement. Performance uses a shader approximation.

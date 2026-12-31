@@ -2,7 +2,7 @@
   "name": "vetta-alpine",
   "version": "1.0.0",
   "private": true,
-  "description": "Monte Riva GT — a three-lap WebGL racing game",
+  "description": "VETTA — two original three-lap WebGL racing circuits for solo and multiplayer races",
   "engines": {
     "node": ">=22"
   },

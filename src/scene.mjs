@@ -1,9 +1,10 @@
+import { wheelBatch, streetLights } from "./vehicle-details.mjs";
 import { effects, wetRoad } from "./effects.mjs";
 import { stands } from "./fans.mjs";
 import * as T from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { colors, pose } from "./pose.mjs";
-import { at, city } from "./track.mjs";
+import { at, city, curvature } from "./track.mjs";
 export function environment(hdr) {
   let d = new RGBELoader().parse(hdr);
   let env = new T.DataTexture(d.data, d.width, d.height, T.RGBAFormat, d.type);
@@ -18,6 +19,7 @@ export function makeScene(bin, tex, env) {
   const fx = effects();
   let scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 16 / 9, 0.068, 3200);
+  camera.layers.enable(1);
   scene.background = new T.Color(0xaabcca);
   scene.fog = new T.FogExp2(
     city ? 0x432c32 : 0xc8ced0,
@@ -124,11 +126,12 @@ export function makeScene(bin, tex, env) {
     );
     scene.add(m);
     shades.push(m);
-    let glow = new T.PointLight(0xff1507, 0, 2.1);
-    glow.position.set(0, 0.48, 2.39);
-    g.add(glow);
-    lights.push({ glow });
+    lights.push({});
   }
+  // Keep one specular brake light on the local car, even after changing seats.
+  const glow = new T.PointLight(0xff1507, 0, 2.1);
+  scene.add(glow);
+  const pools = city ? streetLights(scene, tex.beams) : null;
   let data = new DataView(bin),
     offset = 0;
   while (offset < bin.byteLength) {
@@ -332,21 +335,14 @@ export function makeScene(bin, tex, env) {
       }
     }
   }
-  const tire = new T.CylinderGeometry(0.34, 0.34, 0.31, 12).rotateZ(
-    Math.PI / 2
-  );
-  const rubber = new T.MeshLambertMaterial({ color: 0x18191a });
-  for (const set of wheels)
-    for (const wheel of set) {
-      const simple = new T.Mesh(tire, rubber);
-      simple.visible = false;
-      wheel.add(simple);
-      wheel.userData.simple = simple;
-    }
+  const simpleWheels = wheelBatch(scene, tex.alloy);
+  let staticShadow = false;
+  sun.shadow.autoUpdate = false;
   function setPerformance(enabled) {
     lite = enabled;
     for (const swap of swaps) swap(lite);
-    for (const light of lights) light.glow.visible = !lite;
+    glow.visible = !lite;
+    staticShadow = false;
     for (const map of Object.values(tex)) {
       map.anisotropy = lite ? 2 : 8;
       map.needsUpdate = true;
@@ -386,7 +382,10 @@ export function makeScene(bin, tex, env) {
     scene.add(s);
     smoke.push(s);
   }
+  let lookAhead = 0;
   function clear() {
+    lookAhead = 0;
+    staticShadow = false;
     mi = mark.count = 0;
     prev.fill(null);
     for (let s of smoke) s.visible = false;
@@ -396,8 +395,23 @@ export function makeScene(bin, tex, env) {
     o.rotation.set(t[4], t[3], t[5], "YXZ");
   }
   function animate(cars, mode, state, count, t, dt, local = 0) {
-    let player = cars[local],
-      focus = pose(player, mode, Math.sin(t * 0.23) * 0.43);
+    const player = cars[local];
+    // Ease the aim toward the apex without filtering steering or delaying the car.
+    if (mode === "chase" && player.u > 0 && Math.abs(player.h) < 0.8) {
+      const lead = Math.min(24, player.u * 0.55);
+      const aim = T.MathUtils.clamp(
+        curvature(player.s + lead) * lead * 2.6,
+        -0.92,
+        0.92
+      );
+      lookAhead += (aim - lookAhead) * (1 - Math.exp(-dt * 7.5));
+    } else lookAhead = 0;
+    const focus = pose(player, mode, Math.sin(t * 0.23) * 0.43, lookAhead);
+    const stationary = state === "menu" || state === "pause";
+    sun.shadow.needsUpdate = !staticShadow || !stationary;
+    staticShadow = stationary;
+    simpleWheels.count = 0;
+    pools?.begin();
     for (let i = 0; i < 6; i++) {
       let c = cars[i],
         p = i == local ? focus : pose(c),
@@ -406,26 +420,41 @@ export function makeScene(bin, tex, env) {
       for (let lamp = 0; lamp < 2; lamp++)
         bodies[i].children[lamp].material.opacity =
           c.brake > 0.08 ? 0.69 : 0.22;
+      const distance = Math.hypot(b[0] - focus.pos[0], b[2] - focus.pos[2]);
+      // Hysteresis stops the detailed and simplified meshes flickering at the boundary.
       const distant =
-        Math.hypot(b[0] - focus.pos[0], b[2] - focus.pos[2]) > (lite ? 11 : 36);
+        i !== local &&
+        distance > (lite ? 10 : 19) + (wheels[i][0].visible ? 1 : -1);
       for (let j = 0; j < 4; j++) {
         const wheel = wheels[i][j];
-        move(wheel, p.wheels[j]);
-        const simple = wheel.userData.simple;
-        if (simple.visible !== distant)
-          for (const part of wheel.children)
-            part.visible = part === simple ? distant : !distant;
+        wheel.visible = !distant;
+        if (distant) {
+          move(obj, p.wheels[j]);
+          obj.scale.setScalar(1);
+          obj.updateMatrix();
+          simpleWheels.setMatrixAt(simpleWheels.count++, obj.matrix);
+        } else move(wheel, p.wheels[j]);
       }
+      const ground = at(c.s);
+      if (i === local) {
+        glow.position.set(
+          b[0] + Math.sin(b[3]) * 2.39,
+          b[1] + 0.48,
+          b[2] + Math.cos(b[3]) * 2.39
+        );
+        glow.intensity = c.brake > 0.08 ? 2.1 : 0;
+      }
+      if (distance < 100) pools?.car(b, c.brake);
       move(shades[i], [
         b[0],
-        at(c.s).y + 0.021,
+        ground.y + 0.021,
         b[2],
         b[3],
-        Math.atan(at(c.s).g) - Math.PI / 2,
+        Math.atan(ground.g) - Math.PI / 2,
         0,
       ]);
       lights[i].tail.emissiveIntensity = c.brake > 0.08 ? 5.4 : 0.93;
-      lights[i].glow.intensity = c.brake > 0.08 ? 2.1 : 0;
+
       if (state == "race" && c.slip > 0.25 && c.u > 4) {
         if (!prev[i] || Math.abs(c.s - prev[i]) > 0.36) {
           let len = Math.min(2.9, Math.abs(c.s - (prev[i] ?? c.s)) + 0.22);
@@ -436,7 +465,7 @@ export function makeScene(bin, tex, env) {
               y - 0.314,
               z + Math.cos(b[3]) * len * 0.38,
               b[3],
-              Math.atan(at(c.s).g) - Math.PI / 2,
+              Math.atan(ground.g) - Math.PI / 2,
               0,
             ]);
             obj.scale.set(1, len, 1);
@@ -457,6 +486,8 @@ export function makeScene(bin, tex, env) {
         }
       } else prev[i] = null;
     }
+    simpleWheels.instanceMatrix.needsUpdate = true;
+    pools?.finish();
     for (let f of smoke)
       if (f.visible) {
         f.position.y += dt * 0.75;

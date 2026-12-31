@@ -276,3 +276,58 @@ tex("festoon", 128, 128, (c) => {
 });
 seed = alpineSeed;
 tex("circuits", 512, 512, posters);
+
+// Distinct tire, disc, spokes and hub on the lightweight distant wheels.
+tex("alloy", 256, 256, (c) => {
+  c.fillStyle = "#1a1b1d";
+  c.fillRect(0, 0, 256, 256);
+  c.translate(128, 128);
+  const disk = (r, fill) => {
+    c.fillStyle = fill;
+    c.beginPath();
+    c.arc(0, 0, r, 0, 2 * Math.PI);
+    c.fill();
+  };
+  disk(118, "#222426");
+  disk(110, "#161819");
+  disk(100, "#b6ac93");
+  disk(96, "#101116");
+  disk(80, "#494747");
+  for (let i = 0; i < 30; i++) {
+    c.rotate(Math.PI / 15);
+    c.fillStyle = "#211f21";
+    c.fillRect(60, -2, 5, 5);
+    c.fillRect(70, -2, 5, 5);
+  }
+  c.fillStyle = "#bb3f18";
+  c.fillRect(-82, -28, 25, 56);
+  for (let i = 0; i < 12; i++) {
+    c.rotate(Math.PI / 6);
+    c.fillStyle = "#242629";
+    c.fillRect(0, -7, 95, 13);
+    c.fillStyle = "#8c8984";
+    c.fillRect(0, -6, 95, 3);
+  }
+  disk(25, "#2c2e32");
+  disk(14, "#ca8e30");
+  disk(10, "#513821");
+});
+// Vehicle-local light falloff. The two beams widen as they leave the bumper.
+tex("beams", 128, 256, (c, w, h) => {
+  const pixels = c.createImageData(w, h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const t = 1 - y / h,
+        dx = Math.abs(x / w - 0.5),
+        edge = (dx - 0.085 - 0.05 * t) / (0.065 + 0.23 * t);
+      const intensity =
+        Math.exp(-edge * edge) *
+        Math.min(1, t * 12) *
+        Math.pow(1 - t, 1.55) *
+        Math.min(1, (0.5 - dx) * 15);
+      const i = 4 * (y * w + x);
+      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = 255;
+      pixels.data[i + 3] = 255 * intensity;
+    }
+  c.putImageData(pixels, 0, 0);
+});

@@ -1,8 +1,17 @@
-import { room, restore } from "./room.mjs";
+import { room, restore, blendRemote } from "./room.mjs";
 import { touchPad } from "./input.mjs";
 import * as T from "three";
-import { cars, step, reset, H, clock, rank, clamp, sat } from "./sim.mjs";
-import { city, at, L, wrap, circuitLink } from "./track.mjs";
+import {
+  cars,
+  step,
+  reset,
+  H,
+  clock,
+  rank,
+  clamp,
+  steerTowards,
+} from "./sim.mjs";
+import { city, at, L, wrap, circuitLink, curvature } from "./track.mjs";
 import { hud } from "./hud.mjs";
 import { unlock, sound } from "./sound.mjs";
 import { makeScene, environment } from "./scene.mjs";
@@ -20,6 +29,7 @@ async function boot() {
           ].includes(k)
         : ![
             "city",
+            "beams.png",
             "arcade.png",
             "festoon.png",
             "nova.png",
@@ -49,8 +59,10 @@ async function boot() {
   };
   let tex = {},
     loader = new T.TextureLoader();
-  await Promise.all(
-    files
+  const [hdr, track] = await Promise.all([
+    unzip("hdr"),
+    unzip(city ? "city" : "track"),
+    ...files
       .filter((x) => x.endsWith(".png"))
       .map(async (k) => {
         let map = await loader.loadAsync(
@@ -63,8 +75,8 @@ async function boot() {
         map.anisotropy = 16;
         map.colorSpace = T.SRGBColorSpace;
         tex[k.slice(0, -4)] = map;
-      })
-  );
+      }),
+  ]);
   async function unzip(key) {
     let data = await binary(key);
     progress();
@@ -72,10 +84,6 @@ async function boot() {
       new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))
     ).arrayBuffer();
   }
-  let [hdr, track] = await Promise.all([
-    unzip("hdr"),
-    unzip(city ? "city" : "track"),
-  ]);
   let env = environment(hdr);
   let { fx, scene, camera, animate, clear, setPerformance } = makeScene(
     track,
@@ -170,6 +178,7 @@ async function boot() {
   let level = 0,
     remoteClock = 0,
     remoteRows = null,
+    blendLeft = 0,
     guestMenu = false;
   const lobby = document.getElementById("lobby");
   function setLevel(i) {
@@ -195,7 +204,9 @@ async function boot() {
     quit: () => act("menu"),
     onFrame: (packet, first) => {
       const restart =
-        packet.state === "count" && state !== "count" && state !== "pause";
+        packet.state === "count" &&
+        (packet.clock < remoteClock ||
+          (state !== "count" && state !== "pause"));
       if (!restore(packet.cars, cars, first || restart ? 1 : 0)) return false;
       if (first || restart) {
         clear();
@@ -204,6 +215,7 @@ async function boot() {
       remoteClock = packet.clock;
       count = packet.count;
       remoteRows = packet.cars;
+      blendLeft = first || restart ? 0 : 1 / 30;
       state =
         packet.state === "results" && !cars[net.local].finish
           ? "race"
@@ -413,14 +425,13 @@ async function boot() {
         dt = 0;
       }
     }
+    const axis = gp?.axes[0] || 0;
+    const turn =
+      Math.abs(axis) > 0.105
+        ? Math.sign(axis) * Math.pow((Math.abs(axis) - 0.105) / 0.895, 1.38)
+        : Number(key("KeyD", "ArrowRight")) - Number(key("KeyA", "ArrowLeft"));
     if (net.local) {
       const ready = state === "race" && !guestMenu && !document.hidden;
-      const axis = gp?.axes[0] || 0;
-      const turn =
-        Math.abs(axis) > 0.105
-          ? axis
-          : Number(key("KeyD", "ArrowRight")) -
-            Number(key("KeyA", "ArrowLeft"));
       net.tick(
         ms,
         state,
@@ -438,25 +449,18 @@ async function boot() {
           : [0, 0, 0, 0, 0]
       );
       rescue = 0;
-      if (remoteRows) restore(remoteRows, cars, 1 - Math.exp(-dt * 47));
+      if (remoteRows && blendLeft > 0) {
+        blendRemote(remoteRows, cars, Math.min(1, dt / blendLeft));
+        blendLeft = Math.max(0, blendLeft - dt);
+      }
     } else if (state == "race" || state == "results") {
       count -= dt;
       carry += dt;
-      let axis = gp?.axes[0] || 0,
-        dir =
-          Number(key("KeyD", "ArrowRight")) - Number(key("KeyA", "ArrowLeft"));
-      if (Math.abs(axis) > 0.105)
-        dir =
-          Math.sign(axis) * Math.pow((Math.abs(axis) - 0.105) / 0.895, 1.38);
       let gas = Math.max(+key("KeyW", "ArrowUp"), value(7)),
         brake = Math.max(+key("KeyS", "ArrowDown"), value(6)),
         hand = +key("Space") || value(2);
       while (carry >= H) {
-        steer += clamp(
-          dir - steer,
-          -H * (dir * steer > 0 ? [5.8, 4.8, 3.8][level] : 8.5),
-          H * (dir * steer > 0 ? [5.8, 4.8, 3.8][level] : 8.5)
-        );
+        steer = steerTowards(steer, turn, H, level);
         step(steer, gas, brake, hand, rescue, false, H, level, net.players);
         rescue = 0;
         carry -= H;
@@ -487,7 +491,7 @@ async function boot() {
     // Keep control polling and network updates live even on a static pause screen.
     if (
       state !== previousState ||
-      !["menu", "pause"].includes(state) ||
+      !["menu", "pause", "results"].includes(state) ||
       ms - lastDraw >= (state === "pause" ? 250 : 33)
     ) {
       lastDraw = ms;
@@ -506,17 +510,19 @@ async function boot() {
         fx.render(renderer, scene, camera, at(p.s), shown === "race" ? p.u : 0);
     }
     let warn = "";
-    if (Math.abs(p.h) > 1.54 || p.u < -1) warn = "WRONG WAY";
-    else if (Math.abs(p.d) > 7.65) warn = "LOW GRIP";
-    else
-      for (let j = 0; j < 15; j++) {
-        let x = at(p.s + j * 9);
-        if (p.u * p.u > 11 / Math.max(0.0005, Math.abs(x.k)) + j * 9 * 16) {
-          warn = x.k > 0 ? "BRAKE    ››" : "‹‹    BRAKE";
-          break;
+    if (shown === "race") {
+      if (Math.abs(p.h) > 1.54 || p.u < -1) warn = "WRONG WAY";
+      else if (Math.abs(p.d) > 7.65) warn = "LOW GRIP";
+      else
+        for (let j = 0; j < 15; j++) {
+          let bend = curvature(p.s + j * 9);
+          if (p.u * p.u > 11 / Math.max(0.0005, Math.abs(bend)) + j * 9 * 16) {
+            warn = bend > 0 ? "BRAKE    ››" : "‹‹    BRAKE";
+            break;
+          }
         }
-      }
-    for (let c of cars) c.rank = rank(c);
+    }
+    if (shown !== "menu") for (let c of cars) c.rank = rank(c);
     pad.show(touch && ["count", "race"].includes(shown));
     // The menu overlay is a separate canvas. Only the 3D scene moves at idle.
     const keyForMenu =

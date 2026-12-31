@@ -31,7 +31,11 @@ for (const lite of [true, false]) {
     let calls = 0,
       tris = 0;
     scene.traverseVisible((m) => {
-      if (!m.isMesh || (m.frustumCulled && !frustum.intersectsObject(m)))
+      if (
+        !m.isMesh ||
+        !m.layers.test(camera.layers) ||
+        (m.frustumCulled && !frustum.intersectsObject(m))
+      )
         return;
       calls++;
       tris +=
