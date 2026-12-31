@@ -1,3 +1,4 @@
+import { effects } from "./effects.mjs";
 import { stands } from "./fans.mjs";
 import * as T from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
@@ -14,6 +15,7 @@ export function environment(hdr) {
   return env;
 }
 export function makeScene(bin, tex, env) {
+  const fx = effects();
   let scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 16 / 9, 0.068, 3200);
   scene.background = new T.Color(0xaabcca);
@@ -170,6 +172,7 @@ export function makeScene(bin, tex, env) {
  diffuseColor.rgb*=clamp(.68+chips*3.25,.69,1.48);
  `
         );
+        fx.patch(shader);
       };
     }
     if (name == "rock") {
@@ -214,6 +217,7 @@ export function makeScene(bin, tex, env) {
         ? wheels[i]
         : [scene]) {
         let mesh = new T.Mesh(geo, m);
+        if (name === "road") fx.roads.push(mesh);
         if (
           !group &&
           (tree ||
@@ -431,5 +435,5 @@ export function makeScene(bin, tex, env) {
     camera.updateProjectionMatrix();
     sky.position.copy(camera.position);
   }
-  return { scene, camera, animate, clear, setPerformance };
+  return { fx, scene, camera, animate, clear, setPerformance };
 }

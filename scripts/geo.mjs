@@ -1054,6 +1054,54 @@ for (let j = 0; j < 980; j++) {
   }
 }
 // World-space batches for both renderers.
+// Bake sky occlusion into static vertex colors. Sample eight nearby horizons.
+{
+  const surfaces = Object.entries(sets)
+    .filter(([k]) => /^0:(flat|metal|grass|stone|road)$/.test(k))
+    .flatMap(([, gs]) => gs);
+  const heights = new Map(),
+    stride = 10000;
+  const cell = (p, i) =>
+    Math.round(p.getX(i) / 2) * stride + Math.round(p.getZ(i) / 2);
+  for (const {
+    attributes: { position: p },
+  } of surfaces) {
+    for (let i = 0; i < p.count; i++) {
+      const key = cell(p, i);
+      heights.set(key, max(heights.get(key) ?? -Infinity, p.getY(i)));
+    }
+  }
+  const rays = [
+    1,
+    -1,
+    stride,
+    -stride,
+    stride + 1,
+    stride - 1,
+    1 - stride,
+    -1 - stride,
+  ];
+  for (const {
+    attributes: { position: p, color: c },
+  } of surfaces) {
+    for (let i = 0; i < p.count; i++) {
+      const key = cell(p, i),
+        y = p.getY(i) + 0.4;
+      let shade = 0;
+      for (const ray of rays) {
+        const near = (heights.get(key + ray) ?? y) - y,
+          far = (heights.get(key + 3 * ray) ?? y) - y;
+        shade += min(1, max(0, near / 3, far / 9)) / 8;
+      }
+      c.setXYZ(
+        i,
+        c.getX(i) * (1 - 0.38 * shade),
+        c.getY(i) * (1 - 0.34 * shade),
+        c.getZ(i) * (1 - 0.26 * shade)
+      );
+    }
+  }
+}
 let out = [],
   count = 0;
 function pack(k, arr) {
@@ -1107,4 +1155,4 @@ for (let [k, gs] of Object.entries(sets)) {
 fs.writeFileSync(dir + "mountain.bin", Buffer.concat(out));
 console.log("triangles", count, "batches", out.length, bends);
 
-await import('./crowd.mjs');
+await import("./crowd.mjs");

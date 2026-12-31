@@ -24,7 +24,7 @@ async function boot() {
       "Loading circuit  " + Math.round((100 * ++loaded) / files.length) + "%");
   const binary = async (key) => {
     if (asset) return Uint8Array.from(atob(asset[key]), (c) => c.charCodeAt(0));
-    const r = await fetch("./assets/" + key);
+    const r = await fetch("./assets/" + key + "?v=2.2");
     if (!r.ok) throw Error("Missing asset " + key);
     return r.arrayBuffer();
   };
@@ -53,7 +53,7 @@ async function boot() {
   }
   let [hdr, track] = await Promise.all([unzip("hdr"), unzip("track")]);
   let env = environment(hdr);
-  let { scene, camera, animate, clear, setPerformance } = makeScene(
+  let { fx, scene, camera, animate, clear, setPerformance } = makeScene(
     track,
     tex,
     env
@@ -206,6 +206,7 @@ async function boot() {
     }
     if (id == "quality") {
       lite = !lite;
+      if (lite) fx.release();
       quality = 1;
       setPerformance(lite);
       renderer.shadowMap.enabled = !lite;
@@ -444,7 +445,9 @@ async function boot() {
         state == "pause" ? 0 : dt,
         net.local
       );
-      renderer.render(scene, camera);
+      if (lite) renderer.render(scene, camera);
+      else
+        fx.render(renderer, scene, camera, at(p.s), shown === "race" ? p.u : 0);
     }
     let warn = "";
     if (Math.abs(p.h) > 1.54 || p.u < -1) warn = "WRONG WAY";

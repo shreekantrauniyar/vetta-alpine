@@ -66,3 +66,7 @@ Choose **Easy** (1) for strong steering assistance, automatic corner braking and
 Select **Multiplayer** (F) on the main menu. Copy the private invite and send it to up to five friends. They open the link and select **Join race**. Wait for everyone before starting. The host selects difficulty, runs physics and controls pause and rematches. AI replaces disconnected drivers. Keep the host window active. Closing the host ends the room.
 
 Online rooms use PeerJS 1.5.5 loaded from jsDelivr on demand, PeerJS Cloud signaling and WebRTC data channels. No voice or webcam is used. Treat the invite as private. Peer connections may expose network addresses to participants. Restricted networks can block connections. There is no dedicated game server. Solo racing has no external service dependency.
+
+### Lighting and graphics
+
+Static scenery uses baked vertex shading in both modes. High Detail adds local planar asphalt reflections refreshed every third draw, quarter-resolution bloom, color grading and peripheral speed blur above 79 km/h. The HUD stays sharp. Performance mode releases these render targets. Devices without floating-point render targets use direct rendering.
