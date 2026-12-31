@@ -140,7 +140,7 @@ export function menu(
   }
   stripe(l + 3, y - 6, 4, 12, orange);
   caption(
-    city ? "02   /   NIGHT RAIN" : "01   /   ITALIAN ALPS",
+    city ? "02   /   NIGHT RACE" : "01   /   ITALIAN ALPS",
     l + 16,
     y,
     "#e1e7ee",

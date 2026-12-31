@@ -1,5 +1,4 @@
-import { monsoon, wetRoad } from "./monsoon.mjs";
-import { effects } from "./effects.mjs";
+import { effects, wetRoad } from "./effects.mjs";
 import { stands } from "./fans.mjs";
 import * as T from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
@@ -56,7 +55,6 @@ export function makeScene(bin, tex, env) {
     })
   );
   scene.add(sky);
-  const rain = city ? monsoon(scene) : null;
   const spectators = stands(scene, tex.stand);
   let lite = false,
     rockBand = 0;
@@ -487,7 +485,6 @@ export function makeScene(bin, tex, env) {
     camera.fov = focus.fov + Math.max(0, 1.53 - camera.aspect) * 18;
     camera.updateProjectionMatrix();
     sky.position.copy(camera.position);
-    rain?.(t, lite);
   }
   return { fx, scene, camera, animate, clear, setPerformance };
 }

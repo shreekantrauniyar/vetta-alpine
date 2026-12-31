@@ -177,3 +177,19 @@ function createPipeline() {
   }
   return { mirror, draw, dispose };
 }
+// A low-cost lighting layer also works without the planar reflection pass.
+export function wetRoad(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <opaque_fragment>",
+    `
+ vec2 street=vMapUv;
+ float grit=texture2D(map,street*vec2(3.,6.)).r-.12;
+ float x=street.x+grit*.055;
+ float bands=pow(abs(sin(x*43.98)),12.);
+ float pool=.5+.5*cos(street.y*7.854+grit*3.);
+ vec3 signs=mix(vec3(1.,.18,.085),vec3(.06,.55,.95),smoothstep(-.4,.4,sin(street.y*2.+x*9.)));
+ outgoingLight+=vec3(1.,.56,.23)*(.035+.13*bands)*pool
+ +signs*pow(abs(2.*x-1.),2.)*(.08+bands*.31)*(.6+.4*sin(street.y*3.));
+ #include <opaque_fragment>`
+  );
+}
