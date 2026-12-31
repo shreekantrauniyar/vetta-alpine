@@ -18,7 +18,14 @@ async function boot() {
             "fir2.png",
             "grass.png",
           ].includes(k)
-        : !["city", "nova.png", "facade.png", "bay.png"].includes(k)
+        : ![
+            "city",
+            "arcade.png",
+            "festoon.png",
+            "nova.png",
+            "facade.png",
+            "bay.png",
+          ].includes(k)
     );
   if (city) document.title = "VETTA • Nova Mare GT";
   const status = document.getElementById("status");
@@ -36,7 +43,7 @@ async function boot() {
       "Loading circuit  " + Math.round((100 * ++loaded) / files.length) + "%");
   const binary = async (key) => {
     if (asset) return Uint8Array.from(atob(asset[key]), (c) => c.charCodeAt(0));
-    const r = await fetch("./assets/" + key + "?v=3.0");
+    const r = await fetch("./assets/" + key + "?v=3.1");
     if (!r.ok) throw Error("Missing asset " + key);
     return r.arrayBuffer();
   };

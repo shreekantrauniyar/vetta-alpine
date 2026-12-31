@@ -1,3 +1,4 @@
+import { city } from "./track.mjs";
 import * as T from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 
@@ -30,9 +31,15 @@ export function effects() {
  vec4 projected=roadProjection*vec4(asphaltPosition,1.);
  vec2 coord=projected.xy/max(.001,projected.w);
  float edge=max(abs(coord.x-.5),abs(coord.y-.5));
- float sheen=(1.-smoothstep(.38,.5,edge))*(1.-smoothstep(9.,34.,distance(cameraPosition,asphaltPosition)));
- vec3 reflected=texture2D(roadReflection,coord+(.12-chips.r)*.008).rgb;
- outgoingLight=mix(outgoingLight,min(reflected,vec3(2.)),sheen*clamp(.16-chips.r*.42,.035,.15));
+ float sheen=(1.-smoothstep(.38,.5,edge))*(1.-smoothstep(${
+   city ? "25.,78." : "9.,34."
+ },distance(cameraPosition,asphaltPosition)));
+ vec3 reflected=texture2D(roadReflection,coord+(.12-chips.r)*${
+   city ? ".055" : ".008"
+ }).rgb;
+ outgoingLight=mix(outgoingLight,min(reflected,vec3(2.)),sheen*${
+   city ? "clamp(.57-chips.r,.28,.55)" : "clamp(.16-chips.r*.42,.035,.15)"
+ });
  #include <opaque_fragment>`
       );
   }

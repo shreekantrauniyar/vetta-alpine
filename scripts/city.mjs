@@ -103,6 +103,71 @@ export function buildCity({ box, mesh, block, cyl, sign }) {
   for (const i of [-1, 1]) beam(center, [577 + i * 16, -4, 343], 1, white);
   box(577, -2, 343, 60, 3, 24, night);
   // Waterfront promenade and palm crowns.
+  // Keep shop fronts close to the kerb. Leave the bridge and pit lane open.
+  function storefront(s, d, y, w, h, row, windows, angle) {
+    const p = at(s, d),
+      plane = new T.PlaneGeometry(w, h),
+      uv = plane.attributes.uv;
+    for (let j = 0; j < 4; j++)
+      uv.setXY(
+        j,
+        (windows ? 0.502 : 0.002) + 0.496 * uv.getX(j),
+        1 - (row + 0.01 + 0.98 * (1 - uv.getY(j))) / 8
+      );
+    mesh(plane, 0xffffff, "arcade", p.x, y, p.z, -p.a + angle);
+  }
+  for (let s = 0; s < L - 10; s += 16) {
+    const point = at(s);
+    if (point.x > 501) continue;
+    for (let i = -8; i <= 8; i++) {
+      const y = 9.6 + 0.024 * i * i;
+      sign(s, i * 1.58, y, 1.85, 1.85, "festoon");
+    }
+    for (const side of [-1, 1]) {
+      block(s, side * 12.95, 5.6, 0.105, 11.7, 0.105, night);
+      if (s < 155 || s > L - 155) continue;
+      const row = Math.floor(rnd() * 8),
+        h = 10 + Math.floor(rnd() * 5) * 3;
+      const yaw = (-side * Math.PI) / 2;
+      const width = 16 * (1 - point.k * side * 19);
+      block(s, side * 22, h / 2, 8, h, width + 0.15, night);
+      block(s, side * 17.94, h / 2, 0.11, h, width, 0x88798e, "facade");
+      storefront(s, side * 17.76, 2.4, width * 0.94, 4.5, row, true, yaw);
+      storefront(s, side * 17.64, 5.8, width * 0.72, 2.2, row, false, yaw);
+      block(s, side * 17.25, 4.63, 1.7, 0.16, width, 0xffbd76, "neon");
+      block(
+        s,
+        side * 17.6,
+        h,
+        0.8,
+        0.15,
+        width,
+        side > 0 ? pink : mint,
+        "neon"
+      );
+      block(s, side * 15.75, 8, 4.6, 2.38, 0.26, night);
+      storefront(
+        s - 0.15,
+        side * 15.75,
+        8,
+        4.55,
+        2.34,
+        (row + 2) % 8,
+        false,
+        0
+      );
+      for (let j = 0; j < 4; j++)
+        block(
+          s + j * 4,
+          side * 11.7,
+          0.24,
+          0.4,
+          0.49,
+          4,
+          j % 2 ? 0xf6ae31 : night
+        );
+    }
+  }
   for (let s = 176; s < L - 162; s += 25) {
     const p = at(s);
     if (p.x > 500) continue;

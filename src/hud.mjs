@@ -215,7 +215,13 @@ export function hud(
         );
       for (let j = 0; j < 3; j++)
         box(l + j * 7, y + 205, 7, 13, ["#30ae76", white, "#ff423d"][j]);
-      caption(city ? "SUNSET BAY" : "ITALIAN ALPS", l + 31, y + 212, 11, white);
+      caption(
+        city ? "RAIN  •  NIGHT" : "ITALIAN ALPS",
+        l + 31,
+        y + 212,
+        11,
+        white
+      );
       caption(
         (L / 1000).toFixed(2) + " KM   /   3 LAPS   /   6 DRIVERS",
         l + 155,

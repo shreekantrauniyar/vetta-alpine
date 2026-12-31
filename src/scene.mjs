@@ -1,3 +1,4 @@
+import { monsoon, wetRoad } from "./monsoon.mjs";
 import { effects } from "./effects.mjs";
 import { stands } from "./fans.mjs";
 import * as T from "three";
@@ -20,11 +21,11 @@ export function makeScene(bin, tex, env) {
     camera = new T.PerspectiveCamera(54, 16 / 9, 0.068, 3200);
   scene.background = new T.Color(0xaabcca);
   scene.fog = new T.FogExp2(
-    city ? 0xf1b7aa : 0xc8ced0,
-    city ? 0.00155 : 0.00061
+    city ? 0x432c32 : 0xc8ced0,
+    city ? 0.0052 : 0.00061
   );
   scene.environment = env;
-  scene.environmentIntensity = 0.68;
+  scene.environmentIntensity = city ? 0.19 : 0.68;
   const sky = new T.Mesh(
     new T.SphereGeometry(2450, 48, 26),
     new T.ShaderMaterial({
@@ -36,13 +37,18 @@ export function makeScene(bin, tex, env) {
  void main(){vec3 d=normalize(v);float y=max(0.,d.y);float sun=max(0.,dot(d,normalize(vec3(.85,.64,.55))));
  vec3 color=mix(${
    city
-     ? "vec3(1.6,.74,.57),vec3(.102,.195,.51)"
+     ? "vec3(.072,.034,.038),vec3(.002,.003,.012)"
      : "vec3(1.38,1.14,.95),vec3(.064,.235,.53)"
  },smoothstep(.0,.56,y));
  vec2 uv=d.xz/(.10+y)*2.5;
  float haze=sin(uv.x+sin(uv.y))+.55*sin(uv.x*2.4-uv.y*3.1)+.23*sin(uv.x*6.1+uv.y*4.2);
  color=mix(color,vec3(1.,.91,.83),.32*smoothstep(.42,1.6,haze)*smoothstep(.04,.23,y));
  color+=vec3(1.,.73,.46)*(.58*pow(sun,8.)+3.5*pow(sun,104.)+10.*pow(sun,3000.));
+ ${
+   city
+     ? "color=mix(vec3(.064,.029,.038),vec3(.002,.003,.012),smoothstep(0.,.35,y)) + .008*haze;"
+     : ""
+ }
  gl_FragColor=vec4(color,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -50,11 +56,15 @@ export function makeScene(bin, tex, env) {
     })
   );
   scene.add(sky);
+  const rain = city ? monsoon(scene) : null;
   const spectators = stands(scene, tex.stand);
   let lite = false,
     rockBand = 0;
   const swaps = [];
-  let sun = new T.DirectionalLight(0xffd6af, 3.16);
+  let sun = new T.DirectionalLight(
+    city ? 0xffdfa4 : 0xffd6af,
+    city ? 0.94 : 3.16
+  );
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.00029;
@@ -69,7 +79,11 @@ export function makeScene(bin, tex, env) {
     bottom: -47,
   });
   sun.shadow.camera.updateProjectionMatrix();
-  scene.add(sun, sun.target, new T.HemisphereLight(0xe0eeff, 0x927961, 0.74));
+  scene.add(
+    sun,
+    sun.target,
+    new T.HemisphereLight(0xe0eeff, 0x927961, city ? 0.32 : 0.74)
+  );
   const haloMaterial = new T.SpriteMaterial({
     map: tex.smoke,
     color: 0xff2410,
@@ -169,7 +183,7 @@ export function makeScene(bin, tex, env) {
       mat.bumpMap = tex.road;
       mat.bumpScale = 0.009;
       mat.roughnessMap = tex.road;
-      mat.roughness = 0.93;
+      mat.roughness = city ? 0.32 : 0.93;
       mat.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace(
           "#include <map_fragment>",
@@ -180,6 +194,7 @@ export function makeScene(bin, tex, env) {
  `
         );
         fx.patch(shader);
+        if (city) wetRoad(shader);
       };
     }
     if (name == "rock") {
@@ -196,6 +211,21 @@ export function makeScene(bin, tex, env) {
         clearcoat: 1,
         clearcoatRoughness: 0.075,
       });
+    if (name === "arcade")
+      mat = new T.MeshBasicMaterial({
+        map: tex.arcade,
+        color: new T.Color(2.3, 2.3, 2.3),
+        side: T.DoubleSide,
+      });
+    if (name === "festoon")
+      mat = new T.MeshBasicMaterial({
+        map: tex.festoon,
+        transparent: true,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+        color: new T.Color(5, 4, 3),
+        side: T.DoubleSide,
+      });
     if (name === "neon") {
       mat = new T.MeshBasicMaterial({
         vertexColors: true,
@@ -206,7 +236,7 @@ export function makeScene(bin, tex, env) {
       mat.roughness = name === "bay" ? 0.22 : 0.37;
       mat.metalness = 0.26;
       mat.emissiveMap = mat.map;
-      mat.emissive.setScalar(0.26);
+      mat.emissive.setScalar(name === "bay" ? 0.05 : 0.18);
       mat.side = T.FrontSide;
     }
     if (name == "lamp") mat.emissive.set(0xffe7c2).multiplyScalar(1.65);
@@ -260,7 +290,10 @@ export function makeScene(bin, tex, env) {
             emissive: m.emissive,
             emissiveMap: m.emissiveMap,
           });
-          if (name === "road") fast.color.setScalar(1.2);
+          if (name === "road") {
+            fast.color.setScalar(1.2);
+            if (city) fast.onBeforeCompile = wetRoad;
+          }
           // Reuse the same vertex buffers, sampling every second ridge and third height.
           const original = geo.index;
           let reduced = original;
@@ -454,6 +487,7 @@ export function makeScene(bin, tex, env) {
     camera.fov = focus.fov + Math.max(0, 1.53 - camera.aspect) * 18;
     camera.updateProjectionMatrix();
     sky.position.copy(camera.position);
+    rain?.(t, lite);
   }
   return { fx, scene, camera, animate, clear, setPerformance };
 }

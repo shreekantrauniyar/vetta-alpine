@@ -671,6 +671,11 @@ function lane(a, b, h, c, m, tu, tv, h2 = h, from = 0, to = N) {
 }
 lane(-7.1, 7.1, 0, 0xffffff, "road", 1, 20);
 for (let i of [-1, 1]) {
+  if (city) {
+    lane(i * 0.095, i * 0.225, 0.009, 0xffbd35, "flat", 1, 1);
+    for (let j = 0; j < N - 2; j += 5)
+      lane(i * 3.68, i * 3.8, 0.009, white, "flat", 1, 1, 0.009, j, j + 2);
+  }
   if (city) lane(7 * i, 13 * i, -0.034, 0x8c8893, "flat", 1, 6);
   else {
     lane(7 * i, 12.6 * i, -0.034, 0xffffff, "grass", 1, 6);
